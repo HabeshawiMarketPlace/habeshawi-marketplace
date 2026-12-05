@@ -252,6 +252,7 @@ export async function getRentalById(
     .from("rentals")
     .select(rentalSelect)
     .eq("id", cleanId)
+    .ilike("status", "approved")
     .maybeSingle();
 
   if (error) {
