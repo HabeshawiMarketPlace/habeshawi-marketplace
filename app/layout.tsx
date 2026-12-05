@@ -1,20 +1,49 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist } from "next/font/google";
 import "./globals.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Set NEXT_PUBLIC_SITE_URL in Vercel to your real domain.
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://habeshawimarketplace.com";
+
+const description =
+  "Find rentals, jobs, local businesses, and services in the Ethiopian and Eritrean community across DC, Maryland, and Virginia.";
 
 export const metadata: Metadata = {
-  title: "Habeshawi Marketplace",
-  description: "Find rentals, jobs, local businesses, and services in the Ethiopian and Eritrean community across DC, Maryland, and Virginia.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Habeshawi Marketplace",
+    template: "%s | Habeshawi Marketplace",
+  },
+  description,
+  applicationName: "Habeshawi Marketplace",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: "Habeshawi Marketplace",
+    title: "Habeshawi Marketplace",
+    description,
+    url: "/",
+    locale: "en_US",
+    // Add app/opengraph-image.png (1200x630) and Next.js will use it automatically.
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Habeshawi Marketplace",
+    description,
+  },
+  robots: { index: true, follow: true },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({
@@ -23,11 +52,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
+      <body className="min-h-full flex flex-col bg-white text-neutral-900">
+        {children}
+      </body>
     </html>
   );
 }
