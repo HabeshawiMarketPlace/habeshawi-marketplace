@@ -4,8 +4,6 @@ import CommunityServices from "@/components/CommunityServices";
 import FeaturedBusinesses from "@/components/FeaturedBusinesses";
 import FeaturedRentals from "@/components/FeaturedRentals";
 import FeaturedPromotions from "@/components/FeaturedPromotions";
-import Footer from "@/components/Footer";
-import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import LatestJobs from "@/components/LatestJobs";
 import MarketplaceListings from "@/components/MarketplaceListings";
@@ -30,8 +28,6 @@ function SectionSkeleton() {
 export default function Home() {
   return (
     <main className="min-h-screen bg-[#f7f8f5] text-slate-900">
-      <Header />
-
       <Hero />
 
       <Categories />
@@ -115,8 +111,6 @@ export default function Home() {
           <RecentlyAdded />
         </Suspense>
       </section>
-
-      <Footer />
     </main>
   );
 }
