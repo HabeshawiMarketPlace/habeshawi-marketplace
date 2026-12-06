@@ -52,7 +52,18 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
 
+    if (profileError || profile?.role !== "admin") {
+      return NextResponse.json(
+        { error: "Administrator access is required." },
+        { status: 403 }
+      );
+    }
     const body = (await request.json()) as RequestBody;
 
     const rentalId = body.rentalId?.trim();
