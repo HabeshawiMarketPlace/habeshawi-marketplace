@@ -7,7 +7,6 @@ import Image from "next/image";
 import Link from "next/link";
 
 export default function Header() {
-  const [language, setLanguage] = useState<"en" | "am">("en");
   const [user, setUser] = useState<User | null>(null);
   const [favoriteCount, setFavoriteCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -63,44 +62,21 @@ export default function Header() {
   return (
     <>
       <div className="bg-[#064d2b] px-4 py-1 text-xs text-white sm:px-6 sm:text-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
-          <div className="flex items-center gap-3 sm:gap-5">
-            <span>☎ 240-391-8621</span>
+        <div className="mx-auto flex max-w-7xl items-center gap-3 sm:gap-5">
+          <a href="tel:+12403918621" className="hover:underline">
+            ☎ 240-391-8621
+          </a>
 
-            <span className="hidden sm:inline">
-              ✉ habeshawi2023@gmail.com
-            </span>
-          </div>
-
-          <div className="hidden items-center gap-1 sm:flex">
-            <button
-              type="button"
-              onClick={() => setLanguage("en")}
-              className={`rounded-md px-3 py-1 font-semibold transition ${
-                language === "en"
-                  ? "bg-yellow-400 text-black"
-                  : "hover:bg-white/10"
-              }`}
-            >
-              English
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setLanguage("am")}
-              className={`rounded-md px-3 py-1 font-semibold transition ${
-                language === "am"
-                  ? "bg-yellow-400 text-black"
-                  : "hover:bg-white/10"
-              }`}
-            >
-              አማርኛ
-            </button>
-          </div>
+          <a
+            href="mailto:habeshawi2023@gmail.com"
+            className="hidden hover:underline sm:inline"
+          >
+            ✉ habeshawi2023@gmail.com
+          </a>
         </div>
       </div>
 
-      <header className="lg:sticky lg:top-0 z-50 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
+      <header className="z-50 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur lg:sticky lg:top-0">
         <div className="mx-auto flex h-[82px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link
             href="/"
@@ -108,7 +84,7 @@ export default function Header() {
             onClick={closeMobileMenu}
           >
             <Image
-              src="/logo/Habeshawi -logo.png"
+              src="/logo/habeshawi-logo.png"
               alt="Habeshawi Marketplace"
               width={580}
               height={220}
@@ -180,7 +156,7 @@ export default function Header() {
             type="button"
             onClick={() => setMobileMenuOpen((open) => !open)}
             aria-expanded={mobileMenuOpen}
-            aria-label="Open mobile menu"
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-2xl text-slate-800 shadow-sm transition hover:bg-slate-50 lg:hidden"
           >
             {mobileMenuOpen ? "✕" : "☰"}
@@ -290,32 +266,6 @@ export default function Header() {
                   👤 Sign In
                 </Link>
               )}
-
-              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setLanguage("en")}
-                  className={`rounded-xl px-4 py-3 font-bold ${
-                    language === "en"
-                      ? "bg-yellow-400 text-black"
-                      : "bg-slate-100 text-slate-800"
-                  }`}
-                >
-                  English
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setLanguage("am")}
-                  className={`rounded-xl px-4 py-3 font-bold ${
-                    language === "am"
-                      ? "bg-yellow-400 text-black"
-                      : "bg-slate-100 text-slate-800"
-                  }`}
-                >
-                  አማርኛ
-                </button>
-              </div>
             </div>
           </div>
         ) : null}

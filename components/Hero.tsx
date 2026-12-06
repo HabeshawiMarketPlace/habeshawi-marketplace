@@ -99,8 +99,8 @@ export default function Hero() {
               Habeshawi Community Marketplace
             </div>
 
-            <h1 className="mt-3 max-w-4xl text-2xl font-black leading-[1.08] sm:text-3xl lg:text-[44px]">
-              Everything the Habeshawi Community Needs
+            <h1 className="mt-3 max-w-4xl text-2xl font-black leading-[1.08] sm:text-3xl lg:text-[40px]">
+              Ethiopian &amp; Eritrean Marketplace in DC, Maryland &amp; Virginia
             </h1>
 
             <p className="mt-4 text-2xl font-black text-yellow-300 sm:text-3xl">
@@ -286,9 +286,9 @@ export default function Hero() {
                 </div>
 
                 <div>
-                  <h2 className="text-base font-black group-hover:text-yellow-300">
+                  <h3 className="text-base font-black group-hover:text-yellow-300">
                     {item.title}
-                  </h2>
+                  </h3>
 
                   <p className="mt-0.5 font-bold text-yellow-300">
                     {item.amharic}
