@@ -8,6 +8,7 @@ import Link from "next/link";
 
 export default function Header() {
   const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [favoriteCount, setFavoriteCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -24,6 +25,28 @@ export default function Header() {
       data.subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setIsAdmin(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setIsAdmin(data?.role === "admin");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     function updateFavorites() {
@@ -52,6 +75,7 @@ export default function Header() {
   async function handleLogout() {
     await supabase.auth.signOut();
     setUser(null);
+    setIsAdmin(false);
     setMobileMenuOpen(false);
   }
 
@@ -128,12 +152,14 @@ export default function Header() {
 
           {user ? (
             <div className="hidden items-center gap-2 xl:flex">
-              <Link
-                href="/admin"
-                className="rounded-lg border border-[#087531] px-3 py-2 text-sm font-bold text-[#087531] transition hover:bg-green-50"
-              >
-                Admin
-              </Link>
+              {isAdmin ? (
+                <Link
+                  href="/admin"
+                  className="rounded-lg border border-[#087531] px-3 py-2 text-sm font-bold text-[#087531] transition hover:bg-green-50"
+                >
+                  Admin
+                </Link>
+              ) : null}
 
               <button
                 type="button"
@@ -241,13 +267,15 @@ export default function Header() {
 
               {user ? (
                 <>
-                  <Link
-                    href="/admin"
-                    onClick={closeMobileMenu}
-                    className="rounded-xl border border-[#087531] px-4 py-3 font-bold text-[#087531]"
-                  >
-                    Admin
-                  </Link>
+                  {isAdmin ? (
+                    <Link
+                      href="/admin"
+                      onClick={closeMobileMenu}
+                      className="rounded-xl border border-[#087531] px-4 py-3 font-bold text-[#087531]"
+                    >
+                      Admin
+                    </Link>
+                  ) : null}
 
                   <button
                     type="button"
