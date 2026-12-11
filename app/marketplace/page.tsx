@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import PageHeader from "@/components/layout/PageHeader";
 import MarketplaceCard from "@/components/marketplace/MarketplaceCard";
@@ -9,6 +10,13 @@ import {
 } from "@/lib/marketplace/queries";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Marketplace - Buy and Sell in the Habesha Community",
+  description:
+    "Buy and sell cars, phones, furniture, restaurant equipment, electronics and more within the Ethiopian and Eritrean community in DC, Maryland and Virginia.",
+  alternates: { canonical: "/marketplace" },
+};
 
 const categories = [
   "All",
@@ -81,10 +89,8 @@ export default async function MarketplacePage({
       ]);
     }
   } catch (error) {
-    errorMessage =
-      error instanceof Error
-        ? error.message
-        : "An unexpected error occurred.";
+    console.error("Marketplace load failed:", error);
+    errorMessage = "Please try again in a moment.";
   }
 
   return (
@@ -214,6 +220,7 @@ export default async function MarketplacePage({
           </section>
         ) : (
           <>
+            {featuredListings.length > 0 && (
             <section className="mt-10">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-3xl font-black text-[#064d2b]">
@@ -250,6 +257,7 @@ export default async function MarketplacePage({
                 </div>
               )}
             </section>
+            )}
 
             <section className="mt-12">
               <div className="flex flex-wrap items-center justify-between gap-3">

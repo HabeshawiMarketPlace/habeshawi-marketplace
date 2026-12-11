@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ImageGallery from "@/components/housing/ImageGallery";
@@ -11,6 +13,52 @@ type HousingDetailsPageProps = {
     id: string;
   }>;
 };
+
+// Load the rental once per request (used by both the page and its metadata).
+const loadRental = cache(getRentalById);
+
+function formatAvailableDate(value: string): string | null {
+  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString("en-US");
+}
+
+export async function generateMetadata({
+  params,
+}: HousingDetailsPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const rental = await loadRental(id);
+
+  if (!rental) {
+    return { title: "Rental not found", robots: { index: false, follow: false } };
+  }
+
+  const price = Number(rental.price ?? 0).toLocaleString("en-US");
+  const title = `${rental.title} - $${price}/month`;
+  const description = (
+    rental.description?.trim() ||
+    `${rental.propertyType ?? "Rental"} for rent in ${rental.location ?? "the DMV area"}.`
+  ).slice(0, 160);
+  const image = rental.images[0]?.imageUrl ?? rental.imageUrl;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/housing/${id}` },
+    openGraph: {
+      type: "website",
+      title,
+      description,
+      url: `/housing/${id}`,
+      images: image ? [{ url: image }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: image ? [image] : undefined,
+    },
+  };
+}
 
 function makePhoneLink(phone: string | null): string | null {
   if (!phone) return null;
@@ -26,7 +74,7 @@ function makeWhatsAppLink(whatsapp: string | null): string | null {
 
 export default async function HousingDetailsPage({ params }: HousingDetailsPageProps) {
   const { id } = await params;
-  const rental = await getRentalById(id);
+  const rental = await loadRental(id);
 
   if (!rental) {
     notFound();
@@ -75,9 +123,9 @@ export default async function HousingDetailsPage({ params }: HousingDetailsPageP
                   </span>
                 )}
 
-                {rental.availableDate && (
+                {rental.availableDate && formatAvailableDate(rental.availableDate) && (
                   <span className="rounded-full bg-gray-100 px-4 py-2">
-                    Available {new Date(`${rental.availableDate}T00:00:00`).toLocaleDateString("en-US")}
+                    Available {formatAvailableDate(rental.availableDate)}
                   </span>
                 )}
               </div>
@@ -93,7 +141,7 @@ export default async function HousingDetailsPage({ params }: HousingDetailsPageP
             <aside className="h-fit rounded-2xl border p-6">
               <p className="text-gray-500">Monthly Rent</p>
               <h2 className="mt-1 text-4xl font-bold text-[#064d2b]">
-                ${rental.price.toLocaleString("en-US")}
+                ${Number(rental.price ?? 0).toLocaleString("en-US")}
               </h2>
 
               <div className="mt-6 grid gap-3">
@@ -125,6 +173,13 @@ export default async function HousingDetailsPage({ params }: HousingDetailsPageP
               <p className="mt-6 text-xs leading-5 text-gray-500">
                 Never send money before seeing the property and verifying the owner or property manager.
               </p>
+
+              <a
+                href={`mailto:habeshawi2023@gmail.com?subject=${encodeURIComponent(`Report listing ${rental.id}`)}`}
+                className="mt-4 inline-block text-xs font-semibold text-gray-500 underline hover:text-red-700"
+              >
+                Report this listing
+              </a>
             </aside>
           </div>
         </article>

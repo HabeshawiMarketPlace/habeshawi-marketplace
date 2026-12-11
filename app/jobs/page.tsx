@@ -1,8 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import JobCard from "@/components/jobs/JobCard";
 import { getApprovedJobs } from "@/lib/jobs/queries";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Jobs for the Habesha Community in DC, Maryland & Virginia",
+  description:
+    "Free community job board for the Ethiopian and Eritrean community in the DMV. Find reviewed job openings, or post a job for free.",
+  alternates: { canonical: "/jobs" },
+};
 
 export default async function JobsPage() {
   const jobs = await getApprovedJobs();

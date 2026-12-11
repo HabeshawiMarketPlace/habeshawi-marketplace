@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Post an Ad - Rentals, Items, Jobs, Businesses and Services",
+  description:
+    "Post a rental, sell an item, list a job, add your business or promote a service to the Ethiopian and Eritrean community in DC, Maryland and Virginia.",
+  alternates: { canonical: "/post-ad" },
+};
 
 type PostingOption = {
   title: string;
@@ -7,6 +15,7 @@ type PostingOption = {
   href: string;
   buttonText: string;
   icon: string;
+  note?: string;
 };
 
 const postingOptions: PostingOption[] = [
@@ -18,6 +27,7 @@ const postingOptions: PostingOption[] = [
     href: "/post-ad/rental",
     buttonText: "Post Rental",
     icon: "🏠",
+    note: "Listing fee: $10.99 for 90 days",
   },
   {
     title: "Sell an Item",
@@ -27,6 +37,7 @@ const postingOptions: PostingOption[] = [
     href: "/marketplace/post",
     buttonText: "Post Marketplace Item",
     icon: "🛍️",
+    note: "Free - reviewed before it goes live",
   },
   {
     title: "Post a Job",
@@ -36,6 +47,7 @@ const postingOptions: PostingOption[] = [
     href: "/jobs/post",
     buttonText: "Post Job",
     icon: "💼",
+    note: "Free - reviewed before it goes live",
   },
   {
     title: "Add a Business",
@@ -107,6 +119,12 @@ export default function PostAdPage() {
               <p className="mt-4 text-sm font-semibold leading-6 text-slate-500">
                 {option.details}
               </p>
+
+              {option.note ? (
+                <p className="mt-2 text-sm font-bold text-[#087531]">
+                  {option.note}
+                </p>
+              ) : null}
 
               <div className="mt-auto pt-7">
                 <Link
