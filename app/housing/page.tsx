@@ -20,6 +20,7 @@ export const metadata: Metadata = {
 
 type HousingPageProps = {
   searchParams: Promise<{
+    search?: string;
     location?: string;
     type?: string;
     commercialType?: string;
@@ -43,6 +44,7 @@ export default async function HousingPage({
   const params = await searchParams;
 
   const filters: RentalFilters = {
+    search: params.search?.trim() || undefined,
     location: params.location?.trim() || undefined,
     propertyType: params.type?.trim() || undefined,
     commercialType:
@@ -85,6 +87,12 @@ export default async function HousingPage({
       </div>
 
       <SearchFilters />
+
+      {filters.search && (
+        <p className="mt-4 text-sm font-semibold text-slate-700">
+          Showing results for &ldquo;{filters.search}&rdquo;
+        </p>
+      )}
 
       {rentals.length === 0 ? (
         <div className="mt-10 rounded-xl border bg-white p-10 text-center">

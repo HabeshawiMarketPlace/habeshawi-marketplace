@@ -25,6 +25,7 @@ export type RentalListing = {
 };
 
 export type RentalFilters = {
+  search?: string;
   location?: string;
   propertyType?: string;
   commercialType?: string;
@@ -37,13 +38,48 @@ export type RentalFilters = {
 
 const FALLBACK_IMAGE = "/housing/apartments/apartment1.jpg";
 
+// Only the columns the site displays (never user_id or edit_token).
 const rentalSelect = `
-  *,
+  id,
+  title,
+  description,
+  location,
+  price,
+  bedrooms,
+  bathrooms,
+  property_type,
+  commercial_type,
+  phone,
+  whatsapp,
+  email,
+  image_url,
+  available_date,
+  created_at,
   rental_images (
     image_url,
     display_order
   )
 `;
+
+// A listing is public for 90 days after payment. Older listings with no
+// expiry date stay visible.
+function notExpiredFilter(): string {
+  return `expires_at.is.null,expires_at.gt.${new Date().toISOString()}`;
+}
+
+// Makes visitor-typed search text safe to place inside a database filter.
+function cleanSearchTerm(value?: string): string {
+  if (!value) return "";
+
+  const cleaned = value
+    .replace(/[,()%*_\\"'`:;]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+
+  // "apartments" should also find "apartment"
+  return cleaned.length > 3 ? cleaned.replace(/s$/i, "") : cleaned;
+}
 
 function mapRental(row: Record<string, unknown>): RentalListing {
   const rawImages = Array.isArray(row.rental_images)
@@ -148,7 +184,16 @@ export async function getRentals(
     .from("rentals")
     .select(rentalSelect)
     .ilike("payment_status", "paid")
-    .ilike("status", "approved");
+    .ilike("status", "approved")
+    .or(notExpiredFilter());
+
+  const searchTerm = cleanSearchTerm(filters.search);
+
+  if (searchTerm) {
+    query = query.or(
+      `title.ilike.%${searchTerm}%,location.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%,property_type.ilike.%${searchTerm}%`,
+    );
+  }
 
   const location = filters.location?.trim();
   const propertyType = filters.propertyType?.trim();
@@ -223,6 +268,7 @@ export async function getLatestRentals(
     .select(rentalSelect)
     .ilike("payment_status", "paid")
     .ilike("status", "approved")
+    .or(notExpiredFilter())
     .order("created_at", { ascending: false })
     .limit(safeLimit);
 
@@ -252,7 +298,9 @@ export async function getRentalById(
     .from("rentals")
     .select(rentalSelect)
     .eq("id", cleanId)
+    .ilike("payment_status", "paid")
     .ilike("status", "approved")
+    .or(notExpiredFilter())
     .maybeSingle();
 
   if (error) {
@@ -283,6 +331,7 @@ export async function getSimilarRentals(
     .select(rentalSelect)
     .ilike("payment_status", "paid")
     .ilike("status", "approved")
+    .or(notExpiredFilter())
     .neq("id", rental.id)
     .order("created_at", { ascending: false })
     .limit(safeLimit);
