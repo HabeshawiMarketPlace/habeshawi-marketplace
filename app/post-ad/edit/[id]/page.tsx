@@ -194,6 +194,29 @@ export default function EditRentalPage() {
             administrator can review the updated information.
           </div>
 
+          {rental.payment_status !== "paid" &&
+          rental.payment_status !== "free" &&
+          rental.status?.toLowerCase() !== "rejected" ? (
+            <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-5">
+              <p className="font-black text-amber-950">
+                Payment required
+              </p>
+
+              <p className="mt-1 text-sm leading-6 text-amber-900">
+                This rental is saved but not published yet. The listing
+                fee is $10.99 for 90 days. After payment, our team
+                reviews it before it goes live.
+              </p>
+
+              <Link
+                href={`/pricing?rentalId=${rental.id}`}
+                className="mt-4 inline-block rounded-xl bg-yellow-400 px-6 py-3 font-black text-black hover:bg-yellow-300"
+              >
+                Pay $10.99 to Publish
+              </Link>
+            </div>
+          ) : null}
+
           <EditRentalForm rental={rental} />
         </section>
       </div>
