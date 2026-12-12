@@ -422,6 +422,12 @@ export default function PostRentalPage() {
           rental.
         </p>
 
+        <p className="mt-2 text-sm font-semibold text-slate-600">
+          Fields marked with a red <span className="text-red-600">*</span>{" "}
+          are required. Listing fee: $10.99 for 90 days, paid after you
+          submit.
+        </p>
+
         {errorMessage ? (
           <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 font-medium text-red-700">
             {errorMessage}
@@ -432,20 +438,25 @@ export default function PostRentalPage() {
           onSubmit={handleSubmit}
           className="mt-8 grid gap-5"
         >
-          <input
-            type="text"
-            name="title"
-            placeholder="Example: 2-bedroom apartment in Silver Spring"
-            required
-            className="w-full rounded-lg border border-slate-300 px-4 py-3"
-          />
+          <Field label="Listing title" htmlFor="title" required>
+            <input
+              id="title"
+              type="text"
+              name="title"
+              placeholder="Example: 2-bedroom apartment in Silver Spring"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
+          <Field label="Property type" htmlFor="property_type" required>
           <select
+            id="property_type"
             name="property_type"
             required
             value={propertyType}
             onChange={(event) => setPropertyType(event.target.value)}
-            className="rounded-lg border border-slate-300 px-4 py-3"
+            className="w-full rounded-lg border border-slate-300 px-4 py-3"
           >
             <option value="" disabled>
               Select property type
@@ -456,13 +467,16 @@ export default function PostRentalPage() {
             <option value="roommate">Roommate</option>
             <option value="commercial">Commercial</option>
           </select>
+          </Field>
 
           {propertyType === "commercial" ? (
+            <Field label="Commercial type" htmlFor="commercial_type" required>
             <select
+              id="commercial_type"
               name="commercial_type"
               required
               defaultValue=""
-              className="rounded-lg border border-slate-300 px-4 py-3"
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
             >
               <option value="" disabled>
                 Select commercial type
@@ -478,43 +492,56 @@ export default function PostRentalPage() {
               <option value="salon">Salon</option>
               <option value="warehouse">Warehouse</option>
             </select>
+            </Field>
           ) : null}
 
-          <input
-            type="number"
-            name="price"
-            min="0"
-            step="0.01"
-            placeholder="Monthly rent"
-            required
-            className="rounded-lg border border-slate-300 px-4 py-3"
-          />
+          <Field label="Monthly rent ($)" htmlFor="price" required>
+            <input
+              id="price"
+              type="number"
+              name="price"
+              min="0"
+              step="0.01"
+              placeholder="Monthly rent"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-          <input
-            type="text"
-            name="location"
-            placeholder="Location"
-            required
-            className="rounded-lg border border-slate-300 px-4 py-3"
-          />
+          <Field label="Location" htmlFor="location" required>
+            <input
+              id="location"
+              type="text"
+              name="location"
+              placeholder="Example: Silver Spring, MD"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
           <div className="grid gap-5 sm:grid-cols-2">
-            <input
-              type="number"
-              name="bedrooms"
-              min="0"
-              placeholder="Bedrooms"
-              className="rounded-lg border border-slate-300 px-4 py-3"
-            />
+            <Field label="Bedrooms" htmlFor="bedrooms">
+              <input
+                id="bedrooms"
+                type="number"
+                name="bedrooms"
+                min="0"
+                placeholder="Bedrooms"
+                className="w-full rounded-lg border border-slate-300 px-4 py-3"
+              />
+            </Field>
 
-            <input
-              type="number"
-              name="bathrooms"
-              min="0"
-              step="0.5"
-              placeholder="Bathrooms"
-              className="rounded-lg border border-slate-300 px-4 py-3"
-            />
+            <Field label="Bathrooms" htmlFor="bathrooms">
+              <input
+                id="bathrooms"
+                type="number"
+                name="bathrooms"
+                min="0"
+                step="0.5"
+                placeholder="Bathrooms"
+                className="w-full rounded-lg border border-slate-300 px-4 py-3"
+              />
+            </Field>
           </div>
 
           <div>
@@ -533,27 +560,36 @@ export default function PostRentalPage() {
             />
           </div>
 
-          <input
-            type="tel"
-            name="phone"
-            placeholder="Phone Number"
-            required
-            className="rounded-lg border border-slate-300 px-4 py-3"
-          />
+          <Field label="Phone number" htmlFor="phone" required>
+            <input
+              id="phone"
+              type="tel"
+              name="phone"
+              placeholder="Phone Number"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-          <input
-            type="tel"
-            name="whatsapp"
-            placeholder="WhatsApp"
-            className="rounded-lg border border-slate-300 px-4 py-3"
-          />
+          <Field label="WhatsApp" htmlFor="whatsapp">
+            <input
+              id="whatsapp"
+              type="tel"
+              name="whatsapp"
+              placeholder="WhatsApp"
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-          <input
-            type="email"
-            name="email"
-            placeholder="Email Address"
-            className="rounded-lg border border-slate-300 px-4 py-3"
-          />
+          <Field label="Email address" htmlFor="email">
+            <input
+              id="email"
+              type="email"
+              name="email"
+              placeholder="Email Address"
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
           <div>
             <h2 className="mb-3 text-lg font-semibold text-[#064d2b]">
@@ -585,12 +621,15 @@ export default function PostRentalPage() {
             </div>
           </div>
 
-          <textarea
-            name="description"
-            placeholder="Description"
-            rows={5}
-            className="rounded-lg border border-slate-300 px-4 py-3"
-          />
+          <Field label="Description" htmlFor="description">
+            <textarea
+              id="description"
+              name="description"
+              placeholder="Describe the place, rules, and anything renters should know."
+              rows={5}
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
           <div>
             <label
@@ -634,5 +673,33 @@ export default function PostRentalPage() {
         </form>
       </div>
     </main>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  required = false,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label
+        htmlFor={htmlFor}
+        className="mb-2 block font-semibold text-slate-700"
+      >
+        {label}
+        {required ? (
+          <span className="ml-1 text-red-600">*</span>
+        ) : null}
+      </label>
+
+      {children}
+    </div>
   );
 }

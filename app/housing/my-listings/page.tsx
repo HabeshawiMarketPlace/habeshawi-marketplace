@@ -203,8 +203,16 @@ export default function HousingMyListingsPage() {
     (rental) => rental.status?.toLowerCase() === "approved",
   ).length;
 
+  const isUnpaid = (rental: RentalRow) =>
+    rental.payment_status !== "paid" &&
+    rental.payment_status !== "free" &&
+    rental.status?.toLowerCase() !== "rejected";
+
+  const needsPaymentCount = rentals.filter(isUnpaid).length;
+
   const pendingCount = rentals.filter(
-    (rental) => rental.status?.toLowerCase() === "pending",
+    (rental) =>
+      rental.status?.toLowerCase() === "pending" && !isUnpaid(rental),
   ).length;
 
   return (
@@ -259,10 +267,11 @@ export default function HousingMyListingsPage() {
           </div>
         )}
 
-        <section className="mt-8 grid gap-4 sm:grid-cols-3">
+        <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Summary title="All Rentals" value={rentals.length} />
+          <Summary title="Needs Payment" value={needsPaymentCount} />
+          <Summary title="Pending Review" value={pendingCount} />
           <Summary title="Approved" value={approvedCount} />
-          <Summary title="Pending" value={pendingCount} />
         </section>
 
         <section className="mt-8">
@@ -291,6 +300,8 @@ export default function HousingMyListingsPage() {
 
                 const rent =
                   rental.price ?? rental.monthly_rent ?? null;
+
+                const needsPayment = isUnpaid(rental);
 
                 const editHref = rental.edit_token
                   ? `/post-ad/edit/${rental.id}?token=${encodeURIComponent(
@@ -344,9 +355,33 @@ export default function HousingMyListingsPage() {
                             }
                           />
                         </div>
+
+                        {needsPayment ? (
+                          <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-5">
+                            <p className="font-black text-amber-950">
+                              Payment required
+                            </p>
+
+                            <p className="mt-1 text-sm leading-6 text-amber-900">
+                              This rental is saved but not published. The
+                              listing fee is $10.99 for 90 days. After
+                              payment, our team reviews it before it goes
+                              live.
+                            </p>
+                          </div>
+                        ) : null}
                       </div>
 
                       <div className="flex w-full flex-col gap-3 lg:w-52">
+                        {needsPayment ? (
+                          <Link
+                            href={`/pricing?rentalId=${rental.id}`}
+                            className="rounded-xl bg-yellow-400 px-5 py-3 text-center font-black text-black hover:bg-yellow-300"
+                          >
+                            Pay $10.99 to Publish
+                          </Link>
+                        ) : null}
+
                         <Link
                           href={`/housing/${rental.id}`}
                           className="rounded-xl bg-[#087531] px-5 py-3 text-center font-black text-white hover:bg-[#064d2b]"
