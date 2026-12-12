@@ -828,6 +828,16 @@ export default function PostBusinessPage() {
               </p>
             </div>
 
+            {errorMessage ? (
+              <div
+                role="alert"
+                className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-900"
+              >
+                <p className="font-black">Unable to continue</p>
+                <p className="mt-1">{errorMessage}</p>
+              </div>
+            ) : null}
+
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <Link
                 href="/post-ad"
