@@ -418,19 +418,39 @@ export default function AdminPage() {
         return;
       }
 
-      const response = await fetch("/api/admin/moderate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ kind, id, action }),
-      });
+      const sendModeration = (refund?: boolean) =>
+        fetch("/api/admin/moderate", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ kind, id, action, refund }),
+        });
 
-      const result = await response.json();
+      let response = await sendModeration();
+      let result = await response.json();
+
+      // A paid listing is being rejected: ask whether to refund it.
+      if (response.status === 409 && result.needsRefundDecision) {
+        const refund = confirm(
+          "This listing was paid for.\n\nPress OK to REFUND the full fee and reject it.\nPress Cancel to reject it WITHOUT a refund.",
+        );
+
+        response = await sendModeration(refund);
+        result = await response.json();
+      }
 
       if (!response.ok) {
         throw new Error(result.error || "Unable to update item.");
+      }
+
+      if (action === "reject" && result.refunded) {
+        alert(
+          result.emailSent
+            ? "Rejected and refunded. The customer was emailed."
+            : "Rejected and refunded. The email could not be sent, so tell the customer yourself.",
+        );
       }
 
       await loadAll();

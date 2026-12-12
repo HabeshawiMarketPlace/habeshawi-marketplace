@@ -86,6 +86,11 @@ export async function POST(req: NextRequest) {
 
   const rentalId = session.metadata?.rentalId;
 
+  const paymentIntentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id ?? null;
+
   const businessId = session.metadata?.businessId;
 
   const listingType =
@@ -118,6 +123,7 @@ export async function POST(req: NextRequest) {
         reminder_count: 0,
         last_reminder_sent_at: null,
         expires_at: expiresAt,
+        stripe_payment_intent: paymentIntentId,
       })
       .eq("id", rentalId)
       .select("*")
@@ -288,6 +294,10 @@ async function handleBusinessPayment(
         payment_status: "paid",
         status: "pending",
         expires_at: expiresAt,
+        stripe_payment_intent:
+          typeof session.payment_intent === "string"
+            ? session.payment_intent
+            : session.payment_intent?.id ?? null,
       })
       .eq("id", businessId)
       .neq("payment_status", "paid")

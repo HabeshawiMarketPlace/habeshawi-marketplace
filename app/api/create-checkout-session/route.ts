@@ -51,6 +51,9 @@ export async function POST(request: Request) {
 
     const session = await stripe.checkout.sessions.create({
       metadata,
+      // The same details are saved on the payment itself, so a refund
+      // can be checked against the right listing later.
+      payment_intent_data: { metadata },
       mode: "payment",
       line_items: [
         {
