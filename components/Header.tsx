@@ -172,7 +172,7 @@ export default function Header() {
           ) : (
             <Link
               href="/login"
-              className="hidden rounded-lg border border-[#087531] px-4 py-2 text-sm font-bold text-[#087531] transition hover:bg-green-50 xl:inline-flex"
+              className="hidden rounded-lg border border-[#087531] px-4 py-2 text-sm font-bold text-[#087531] transition hover:bg-green-50 xl:inline-flex shrink-0 whitespace-nowrap"
             >
               👤 Sign In
             </Link>
