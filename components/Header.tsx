@@ -151,7 +151,7 @@ export default function Header() {
           </nav>
 
           {user ? (
-            <div className="hidden items-center gap-2 xl:flex">
+            <div className="hidden shrink-0 items-center gap-2 xl:flex">
               {isAdmin ? (
                 <Link
                   href="/admin"
