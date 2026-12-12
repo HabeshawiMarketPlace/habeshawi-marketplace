@@ -34,8 +34,8 @@ export default function SignUpPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setErrorMessage("Password must be at least 6 characters.");
+    if (password.length < 8) {
+      setErrorMessage("Password must be at least 8 characters.");
       return;
     }
 
@@ -51,6 +51,7 @@ export default function SignUpPage() {
         email: email.trim(),
         password,
         options: {
+          emailRedirectTo: `${window.location.origin}/login`,
           data: {
             full_name: fullName.trim(),
             phone: phone.trim(),
@@ -194,9 +195,9 @@ export default function SignUpPage() {
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 autoComplete="new-password"
-                minLength={6}
+                minLength={8}
                 required
                 className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100"
               />
@@ -217,7 +218,7 @@ export default function SignUpPage() {
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 placeholder="Enter your password again"
                 autoComplete="new-password"
-                minLength={6}
+                minLength={8}
                 required
                 className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100"
               />

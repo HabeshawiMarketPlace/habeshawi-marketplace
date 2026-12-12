@@ -17,7 +17,7 @@ export default function ForgotPasswordPage() {
     setErrorMessage("");
     setIsSubmitting(true);
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${window.location.origin}/reset-password`,
     });
 
@@ -29,7 +29,7 @@ export default function ForgotPasswordPage() {
     }
 
     setMessage(
-      "Password reset email sent. Check your inbox and use the newest reset link.",
+      "If an account exists for that email, a password reset link is on its way. Check your inbox and use the newest link.",
     );
   }
 

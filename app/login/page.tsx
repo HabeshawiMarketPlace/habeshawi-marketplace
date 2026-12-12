@@ -5,6 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
+// Only allow redirects to pages on this site. "//evil.com" and "/\\evil.com"
+// look like paths but send people to another website.
+function safeRedirect(value: string | null): string | null {
+  if (!value) return null;
+  if (!value.startsWith("/")) return null;
+  if (value.startsWith("//") || value.startsWith("/\\")) return null;
+  return value;
+}
+
 export default function LoginPage() {
   const router = useRouter();
 
@@ -43,28 +52,26 @@ export default function LoginPage() {
         .maybeSingle();
 
       if (profileError) {
-        throw profileError;
+        // Signing in worked, so don't block the user over a profile lookup.
+        console.error("Profile lookup failed:", profileError);
       }
 
-      const requestedRedirect =
+      const requestedRedirect = safeRedirect(
         typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("redirect")
-          : null;
+          : null,
+      );
 
       let destination = "/account";
 
       if (profile?.role === "admin") {
         // Admins go directly to the unified moderation dashboard.
         destination =
-          requestedRedirect &&
-          requestedRedirect.startsWith("/") &&
-          requestedRedirect !== "/account"
+          requestedRedirect && requestedRedirect !== "/account"
             ? requestedRedirect
             : "/admin";
       } else if (
         requestedRedirect &&
-        requestedRedirect.startsWith("/") &&
-        !requestedRedirect.startsWith("//") &&
         !requestedRedirect.startsWith("/admin")
       ) {
         // Regular users may return to the page that requested sign-in,
@@ -75,10 +82,15 @@ export default function LoginPage() {
       router.replace(destination);
       router.refresh();
     } catch (error) {
-      setMessage(
+      const text =
         error instanceof Error
           ? error.message
-          : "Unable to sign in. Please try again.",
+          : "Unable to sign in. Please try again.";
+
+      setMessage(
+        text.toLowerCase().includes("not confirmed")
+          ? "Please confirm your email address first. Check your inbox for the confirmation link."
+          : text,
       );
       setLoading(false);
     }
@@ -141,7 +153,6 @@ export default function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
               required
-              minLength={6}
               className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-[#087531]"
               placeholder="Enter your password"
             />
