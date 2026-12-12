@@ -197,6 +197,18 @@ export default function Footer() {
 
         {/* Copyright */}
         <div className="mt-8 border-t border-white/20 pt-6 text-center">
+          <div className="mb-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm font-semibold">
+            <Link href="/terms" className="hover:text-yellow-300">
+              Terms of Service
+            </Link>
+            <Link href="/privacy" className="hover:text-yellow-300">
+              Privacy Policy
+            </Link>
+            <Link href="/posting-rules" className="hover:text-yellow-300">
+              Posting Rules
+            </Link>
+          </div>
+
           <p className="font-semibold">
             © {new Date().getFullYear()} Habeshawi Marketplace. All Rights
             Reserved.

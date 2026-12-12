@@ -425,7 +425,16 @@ export default function PostRentalPage() {
         <p className="mt-2 text-sm font-semibold text-slate-600">
           Fields marked with a red <span className="text-red-600">*</span>{" "}
           are required. Listing fee: $10.99 for 90 days, paid after you
-          submit.
+          submit. If we reject your listing, we refund the fee unless it broke
+          our rules. See our{" "}
+          <a href="/terms" className="underline">
+            Terms
+          </a>{" "}
+          and{" "}
+          <a href="/posting-rules" className="underline">
+            Posting Rules
+          </a>
+          .
         </p>
 
         {errorMessage ? (

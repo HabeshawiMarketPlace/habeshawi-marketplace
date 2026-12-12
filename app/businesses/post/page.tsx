@@ -448,7 +448,16 @@ export default function PostBusinessPage() {
             <strong className="text-white">Listing fee: $19.99 for 90 days.</strong>{" "}
             After you submit this form you will pay securely with Stripe. Your
             business appears in the public directory after payment and
-            administrator approval.
+            administrator approval. If we reject your listing, we refund the
+            fee unless it broke our rules. See our{" "}
+            <a href="/terms" className="font-semibold text-white underline">
+              Terms
+            </a>{" "}
+            and{" "}
+            <a href="/posting-rules" className="font-semibold text-white underline">
+              Posting Rules
+            </a>
+            .
           </div>
         </section>
 

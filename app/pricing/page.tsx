@@ -146,6 +146,19 @@ function PricingContent() {
           Marketplace items and job posts are free and reviewed before they go
           live.
         </p>
+
+        <p className="mt-3 text-center text-sm text-slate-500">
+          Every listing is reviewed. If we reject a paid listing, we refund the
+          fee unless it broke our rules. See our{" "}
+          <Link href="/terms" className="underline">
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/posting-rules" className="underline">
+            Posting Rules
+          </Link>
+          .
+        </p>
       </div>
     </main>
   );
