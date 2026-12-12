@@ -1,503 +1,705 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
-type RentalRow = {
-  id: string;
-  user_id?: string | null;
-  email?: string | null;
-  title?: string | null;
-  property_type?: string | null;
-  commercial_type?: string | null;
-  price?: number | string | null;
-  monthly_rent?: number | string | null;
-  location?: string | null;
-  city?: string | null;
-  state?: string | null;
-  zip?: string | null;
-  status?: string | null;
-  payment_status?: string | null;
-  edit_token?: string | null;
-  created_at?: string | null;
-};
+const DEFAULT_RENTAL_IMAGE = "/default-rental.jpg";
+const REQUEST_TIMEOUT_MS = 20000;
 
-function errorText(error: unknown): string {
-  if (!error) return "Unknown database error.";
-  if (error instanceof Error) return error.message;
-
-  if (typeof error === "object") {
-    const value = error as {
-      message?: string;
-      details?: string;
-      hint?: string;
-      code?: string;
-    };
-
-    return [
-      value.message,
-      value.details,
-      value.hint,
-      value.code ? `Code: ${value.code}` : "",
-    ]
-      .filter(Boolean)
-      .join(" — ");
-  }
-
-  return String(error);
+function withTimeout<T>(
+  promise: PromiseLike<T>,
+  timeoutMessage: string,
+): Promise<T> {
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise<T>((_, reject) => {
+      window.setTimeout(() => {
+        reject(new Error(timeoutMessage));
+      }, REQUEST_TIMEOUT_MS);
+    }),
+  ]);
 }
 
-function formatLabel(value?: string | null) {
-  if (!value) return "Not provided";
-
-  return value
-    .replace(/[_-]/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return "Not provided";
-
-  const date = new Date(value);
-
-  return Number.isNaN(date.getTime())
-    ? "Not provided"
-    : date.toLocaleDateString("en-US");
-}
-
-function formatMoney(value?: number | string | null) {
-  if (value === null || value === undefined || value === "") {
-    return "Not provided";
-  }
-
-  const amount = Number(value);
-
-  if (Number.isNaN(amount)) {
-    return String(value);
-  }
-
-  return amount.toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  });
-}
-
-export default function HousingMyListingsPage() {
+export default function PostRentalPage() {
   const router = useRouter();
 
-  const [rentals, setRentals] = useState<RentalRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [pageError, setPageError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  const loadRentals = useCallback(async () => {
-    setLoading(true);
-    setPageError("");
-    setNotice("");
-
-    try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-
-      if (userError) throw userError;
-
-      if (!user) {
-        router.replace("/login?redirect=/housing/my-listings");
-        return;
-      }
-
-      const userEmail = user.email?.trim().toLowerCase() ?? "";
-
-      let query = supabase
-        .from("rentals")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (userEmail) {
-        query = query.or(
-          `user_id.eq.${user.id},email.ilike.${userEmail}`,
-        );
-      } else {
-        query = query.eq("user_id", user.id);
-      }
-
-      const result = await query;
-
-      if (result.error) {
-        throw new Error(
-          `Rentals could not be loaded: ${errorText(result.error)}`,
-        );
-      }
-
-      setRentals((result.data ?? []) as RentalRow[]);
-    } catch (error) {
-      console.error("Unable to load rentals:", error);
-      setRentals([]);
-      setPageError(errorText(error));
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+  const [propertyType, setPropertyType] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [checkingUser, setCheckingUser] = useState(true);
+  const [editLink, setEditLink] = useState("");
+  const [createdRentalId, setCreatedRentalId] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [submitStatus, setSubmitStatus] = useState("");
 
   useEffect(() => {
-    void loadRentals();
-  }, [loadRentals]);
+    async function checkUser() {
+      try {
+        const {
+          data: { user },
+          error,
+        } = await withTimeout(
+          supabase.auth.getUser(),
+          "Account check timed out.",
+        );
 
-  async function deleteRental(rental: RentalRow) {
-    const title = rental.title || "this rental";
+        if (error || !user) {
+          router.replace("/login");
+          return;
+        }
 
-    if (
-      !window.confirm(
-        `Are you sure you want to permanently delete "${title}"?`,
-      )
-    ) {
-      return;
+        setCheckingUser(false);
+      } catch {
+        router.replace("/login");
+      }
     }
 
-    setDeletingId(rental.id);
-    setPageError("");
-    setNotice("");
+    void checkUser();
+  }, [router]);
+
+  async function copyEditLink() {
+    if (!editLink) return;
 
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+      await navigator.clipboard.writeText(editLink);
+      setCopied(true);
 
-      if (userError) throw userError;
-
-      if (!user) {
-        router.replace("/login?redirect=/housing/my-listings");
-        return;
-      }
-
-      const { error } = await supabase
-        .from("rentals")
-        .delete()
-        .eq("id", rental.id)
-        .eq("user_id", user.id);
-
-      if (error) throw error;
-
-      setRentals((current) =>
-        current.filter((item) => item.id !== rental.id),
+      window.setTimeout(() => {
+        setCopied(false);
+      }, 2000);
+    } catch {
+      setErrorMessage(
+        "Unable to copy the link. Please copy it manually.",
       );
-
-      setNotice("Rental deleted successfully.");
-    } catch (error) {
-      setPageError(
-        `Rental could not be deleted: ${errorText(error)}`,
-      );
-    } finally {
-      setDeletingId(null);
     }
   }
 
-  const approvedCount = rentals.filter(
-    (rental) => rental.status?.toLowerCase() === "approved",
-  ).length;
+  async function uploadImages(
+    imageFiles: File[],
+    userId: string,
+  ): Promise<string[]> {
+    if (imageFiles.length === 0) {
+      return [DEFAULT_RENTAL_IMAGE];
+    }
 
-  const isUnpaid = (rental: RentalRow) =>
-    rental.payment_status !== "paid" &&
-    rental.payment_status !== "free" &&
-    rental.status?.toLowerCase() !== "rejected";
+    if (imageFiles.length > 5) {
+      throw new Error("You can upload a maximum of 5 photos.");
+    }
 
-  const needsPaymentCount = rentals.filter(isUnpaid).length;
+    const imageUrls: string[] = [];
 
-  const pendingCount = rentals.filter(
-    (rental) =>
-      rental.status?.toLowerCase() === "pending" && !isUnpaid(rental),
-  ).length;
+    for (let index = 0; index < imageFiles.length; index += 1) {
+      const imageFile = imageFiles[index];
 
-  return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6">
-      <div className="mx-auto max-w-7xl">
-        <section className="rounded-3xl bg-[#064d2b] p-7 text-white shadow-lg sm:p-10">
-          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-            <div>
-              <p className="text-sm font-black uppercase tracking-[0.2em] text-yellow-300">
-                Habeshawi Marketplace
-              </p>
+      if (imageFile.size > 5 * 1024 * 1024) {
+        throw new Error(
+          `${imageFile.name} must be 5 MB or smaller.`,
+        );
+      }
 
-              <h1 className="mt-3 text-4xl font-black sm:text-5xl">
-                My Rentals
-              </h1>
+      if (!imageFile.type.startsWith("image/")) {
+        throw new Error(
+          `${imageFile.name} is not a supported image file.`,
+        );
+      }
 
-              <p className="mt-4 text-green-100">
-                Manage rental listings connected to your account.
-              </p>
-            </div>
+      setSubmitStatus(
+        `Uploading photo ${index + 1} of ${imageFiles.length}...`,
+      );
 
-            <div className="flex flex-wrap gap-3">
-              <Link
-                href="/account"
-                className="inline-flex rounded-xl border border-white/30 px-6 py-3 font-black text-white hover:bg-white/10"
-              >
-                Account Dashboard
-              </Link>
+      const extension =
+        imageFile.name.split(".").pop()?.toLowerCase() || "jpg";
 
-              <Link
-                href="/post-ad/rental"
-                className="inline-flex rounded-xl bg-yellow-400 px-6 py-3 font-black text-black hover:bg-yellow-300"
-              >
-                Post a Rental
-              </Link>
-            </div>
-          </div>
-        </section>
+      const filePath =
+        `rentals/${userId}/${crypto.randomUUID()}.${extension}`;
 
-        {pageError && (
-          <div className="mt-6 rounded-2xl border border-red-300 bg-red-50 p-5 text-red-800">
-            <p className="font-black">Unable to load your rentals.</p>
-            <p className="mt-2 break-words font-mono text-sm">
-              {pageError}
+      const { error: uploadError } = await withTimeout(
+        supabase.storage
+          .from("housing-images")
+          .upload(filePath, imageFile, {
+            cacheControl: "3600",
+            upsert: false,
+            contentType: imageFile.type,
+          }),
+        `Photo upload timed out for ${imageFile.name}.`,
+      );
+
+      if (uploadError) {
+        throw new Error(
+          `Unable to upload ${imageFile.name}: ${uploadError.message}`,
+        );
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from("housing-images")
+        .getPublicUrl(filePath);
+
+      if (!publicUrlData.publicUrl) {
+        throw new Error(
+          `Unable to create the public URL for ${imageFile.name}.`,
+        );
+      }
+
+      imageUrls.push(publicUrlData.publicUrl);
+    }
+
+    return imageUrls;
+  }
+
+  async function handleSubmit(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    if (isSubmitting) return;
+
+    const form = event.currentTarget;
+
+    setIsSubmitting(true);
+    setErrorMessage("");
+    setSubmitStatus("Checking your account...");
+
+    try {
+      const {
+        data: { user },
+        error: userError,
+      } = await withTimeout(
+        supabase.auth.getUser(),
+        "Account verification timed out.",
+      );
+
+      if (userError || !user) {
+        router.replace("/login");
+        throw new Error(
+          "You must be signed in to post a rental.",
+        );
+      }
+
+      const formData = new FormData(form);
+
+      const title = String(formData.get("title") ?? "").trim();
+      const propertyType = String(
+        formData.get("property_type") ?? "",
+      ).trim();
+      const commercialType = String(
+        formData.get("commercial_type") ?? "",
+      ).trim();
+
+      const priceValue = String(formData.get("price") ?? "").trim();
+      const location = String(
+        formData.get("location") ?? "",
+      ).trim();
+      const phone = String(formData.get("phone") ?? "").trim();
+      const description = String(
+        formData.get("description") ?? "",
+      ).trim();
+
+      if (
+        !title ||
+        !propertyType ||
+        !priceValue ||
+        !location ||
+        !phone
+      ) {
+        throw new Error(
+          "Please complete all required rental information.",
+        );
+      }
+
+      if (propertyType === "commercial" && !commercialType) {
+        throw new Error("Please select a commercial property type.");
+      }
+
+      const price = Number(priceValue);
+
+      if (!Number.isFinite(price) || price < 0) {
+        throw new Error("Please enter a valid monthly rent.");
+      }
+
+      const imageFiles = formData
+        .getAll("photos")
+        .filter(
+          (value): value is File =>
+            value instanceof File && value.size > 0,
+        );
+
+      const imageUrls = await uploadImages(
+        imageFiles,
+        user.id,
+      );
+
+      const bedroomsText = String(
+        formData.get("bedrooms") ?? "",
+      ).trim();
+
+      const bathroomsText = String(
+        formData.get("bathrooms") ?? "",
+      ).trim();
+
+      const availableDateText = String(
+        formData.get("available_date") ?? "",
+      ).trim();
+
+      const whatsapp = String(
+        formData.get("whatsapp") ?? "",
+      ).trim();
+
+      const email = String(formData.get("email") ?? "").trim();
+
+      const editToken = crypto.randomUUID();
+
+      setSubmitStatus("Saving your rental...");
+
+      const { data: rental, error: rentalError } =
+        await withTimeout(
+          supabase
+            .from("rentals")
+            .insert({
+              user_id: user.id,
+              title,
+              property_type: propertyType,
+              commercial_type:
+                propertyType === "commercial"
+                  ? commercialType
+                  : null,
+              price,
+              location,
+              bedrooms: bedroomsText
+                ? Number(bedroomsText)
+                : null,
+              bathrooms: bathroomsText
+                ? Number(bathroomsText)
+                : null,
+              available_date: availableDateText || null,
+              description: description || null,
+              phone,
+              whatsapp: whatsapp || null,
+              email: email || null,
+              image_url: imageUrls[0],
+              edit_token: editToken,
+              status: "draft",
+              payment_status: "unpaid",
+            })
+            .select("id")
+            .single(),
+          "Saving the rental timed out. Please try again.",
+        );
+
+      if (rentalError) {
+        throw new Error(
+          `Unable to submit rental: ${rentalError.message}`,
+        );
+      }
+
+      if (!rental?.id) {
+        throw new Error(
+          "The rental was not created correctly because no ID was returned.",
+        );
+      }
+
+      setSubmitStatus("Saving photo information...");
+
+      const rentalImages = imageUrls.map((imageUrl, index) => ({
+        rental_id: rental.id,
+        image_url: imageUrl,
+        display_order: index + 1,
+      }));
+
+      const { error: imagesError } = await withTimeout(
+        supabase.from("rental_images").insert(rentalImages),
+        "Saving the photo information timed out.",
+      );
+
+      if (imagesError) {
+        throw new Error(
+          `Rental saved, but photo information failed: ${imagesError.message}`,
+        );
+      }
+
+      const privateEditLink =
+        `${window.location.origin}/post-ad/edit/${rental.id}` +
+        `?token=${editToken}`;
+
+      localStorage.setItem(
+        `rental-edit-link-${rental.id}`,
+        privateEditLink,
+      );
+
+      setCreatedRentalId(String(rental.id));
+      setEditLink(privateEditLink);
+      setSubmitStatus("");
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to submit the rental.";
+
+      console.error("Rental submission failed:", error);
+      setErrorMessage(message);
+      setSubmitStatus("");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  if (checkingUser) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f7f8f5] px-6">
+        <p className="text-lg font-semibold text-slate-700">
+          Checking your account...
+        </p>
+      </main>
+    );
+  }
+
+  if (editLink && createdRentalId) {
+    return (
+      <main className="min-h-screen bg-[#f7f8f5] px-6 py-12">
+        <div className="mx-auto max-w-3xl rounded-2xl bg-white p-8 shadow">
+          <div className="rounded-2xl border border-green-200 bg-green-50 p-6">
+            <h1 className="text-3xl font-bold text-[#064d2b]">
+              Listing Created
+            </h1>
+
+            <p className="mt-3 text-slate-700">
+              Your listing was saved. It will not appear publicly
+              until payment and admin approval are completed.
             </p>
           </div>
-        )}
 
-        {notice && (
-          <div className="mt-6 rounded-2xl border border-green-300 bg-green-50 p-5 text-green-900">
-            {notice}
+          <div className="mt-8 rounded-2xl border border-amber-300 bg-amber-50 p-6">
+            <h2 className="text-xl font-bold text-amber-900">
+              Save Your Private Edit Link
+            </h2>
+
+            <p className="mt-2 text-sm text-amber-800">
+              Anyone who has this link can edit the listing. Do not
+              share it publicly.
+            </p>
+
+            <div className="mt-4 break-all rounded-lg border bg-white p-4 text-sm">
+              {editLink}
+            </div>
+
+            <button
+              type="button"
+              onClick={copyEditLink}
+              className="mt-4 rounded-lg border border-[#087531] px-5 py-3 font-semibold text-[#087531] hover:bg-green-50"
+            >
+              {copied ? "Link Copied" : "Copy Private Edit Link"}
+            </button>
           </div>
-        )}
 
-        <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Summary title="All Rentals" value={rentals.length} />
-          <Summary title="Needs Payment" value={needsPaymentCount} />
-          <Summary title="Pending Review" value={pendingCount} />
-          <Summary title="Approved" value={approvedCount} />
-        </section>
+          <div className="mt-8">
+            <Link
+              href={`/pricing?rentalId=${createdRentalId}`}
+              className="block rounded-lg bg-[#087531] px-6 py-4 text-center text-lg font-semibold text-white hover:bg-[#064d2b]"
+            >
+              Continue to Payment
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
-        <section className="mt-8">
-          {loading ? (
-            <div className="rounded-3xl bg-white p-12 text-center shadow-sm">
-              <p className="font-bold text-slate-600">
-                Loading your rentals...
-              </p>
-            </div>
-          ) : rentals.length === 0 ? (
-            <EmptyState
-              title="No rentals found"
-              description="Your rental listings will appear here after you post them."
-              href="/post-ad/rental"
-              buttonText="Post a Rental"
+  return (
+    <main className="min-h-screen bg-[#f7f8f5] px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-3xl rounded-2xl bg-white p-6 shadow sm:p-8">
+        <h1 className="text-4xl font-bold text-[#064d2b]">
+          Post a Rental
+        </h1>
+
+        <p className="mt-3 text-slate-600">
+          Add a room, apartment, house, roommate space, or commercial
+          rental.
+        </p>
+
+        <p className="mt-2 text-sm font-semibold text-slate-600">
+          Fields marked with a red <span className="text-red-600">*</span>{" "}
+          are required. Listing fee: $10.99 for 90 days, paid after you
+          submit.
+        </p>
+
+        {errorMessage ? (
+          <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 font-medium text-red-700">
+            {errorMessage}
+          </div>
+        ) : null}
+
+        <form
+          onSubmit={handleSubmit}
+          className="mt-8 grid gap-5"
+        >
+          <Field label="Listing title" htmlFor="title" required>
+            <input
+              id="title"
+              type="text"
+              name="title"
+              placeholder="Example: 2-bedroom apartment in Silver Spring"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
             />
-          ) : (
-            <div className="grid gap-6">
-              {rentals.map((rental) => {
-                const location =
-                  rental.location ||
-                  [rental.city, rental.state, rental.zip]
-                    .filter(Boolean)
-                    .join(", ") ||
-                  "Not provided";
+          </Field>
 
-                const rent =
-                  rental.price ?? rental.monthly_rent ?? null;
+          <Field label="Property type" htmlFor="property_type" required>
+          <select
+            id="property_type"
+            name="property_type"
+            required
+            value={propertyType}
+            onChange={(event) => setPropertyType(event.target.value)}
+            className="w-full rounded-lg border border-slate-300 px-4 py-3"
+          >
+            <option value="" disabled>
+              Select property type
+            </option>
+            <option value="room">Room</option>
+            <option value="apartment">Apartment</option>
+            <option value="house">House</option>
+            <option value="roommate">Roommate</option>
+            <option value="commercial">Commercial</option>
+          </select>
+          </Field>
 
-                const needsPayment = isUnpaid(rental);
+          {propertyType === "commercial" ? (
+            <Field label="Commercial type" htmlFor="commercial_type" required>
+            <select
+              id="commercial_type"
+              name="commercial_type"
+              required
+              defaultValue=""
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            >
+              <option value="" disabled>
+                Select commercial type
+              </option>
+              <option value="restaurant">Restaurant</option>
+              <option value="retail_storefront">
+                Retail Storefront
+              </option>
+              <option value="convenience_store">
+                Convenience Store
+              </option>
+              <option value="office">Office</option>
+              <option value="salon">Salon</option>
+              <option value="warehouse">Warehouse</option>
+            </select>
+            </Field>
+          ) : null}
 
-                const editHref = rental.edit_token
-                  ? `/post-ad/edit/${rental.id}?token=${encodeURIComponent(
-                      rental.edit_token,
-                    )}`
-                  : `/post-ad/edit/${rental.id}`;
+          <Field label="Monthly rent ($)" htmlFor="price" required>
+            <input
+              id="price"
+              type="number"
+              name="price"
+              min="0"
+              step="0.01"
+              placeholder="Monthly rent"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-                return (
-                  <article
-                    key={rental.id}
-                    className="rounded-3xl border bg-white p-6 shadow-sm sm:p-8"
-                  >
-                    <div className="flex flex-col justify-between gap-7 lg:flex-row">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <h2 className="text-2xl font-black text-slate-900">
-                            {rental.title || "Untitled Rental"}
-                          </h2>
+          <Field label="Location" htmlFor="location" required>
+            <input
+              id="location"
+              type="text"
+              name="location"
+              placeholder="Example: Silver Spring, MD"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-                          <Badge value={rental.status || "unknown"} />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Bedrooms" htmlFor="bedrooms">
+              <input
+                id="bedrooms"
+                type="number"
+                name="bedrooms"
+                min="0"
+                placeholder="Bedrooms"
+                className="w-full rounded-lg border border-slate-300 px-4 py-3"
+              />
+            </Field>
 
-                          <Badge
-                            value={`Payment: ${
-                              rental.payment_status || "not set"
-                            }`}
-                          />
-                        </div>
+            <Field label="Bathrooms" htmlFor="bathrooms">
+              <input
+                id="bathrooms"
+                type="number"
+                name="bathrooms"
+                min="0"
+                step="0.5"
+                placeholder="Bathrooms"
+                className="w-full rounded-lg border border-slate-300 px-4 py-3"
+              />
+            </Field>
+          </div>
 
-                        <p className="mt-3 font-black text-[#087531]">
-                          {formatLabel(rental.property_type)}
-                          {rental.commercial_type
-                            ? ` • ${formatLabel(
-                                rental.commercial_type,
-                              )}`
-                            : ""}
-                        </p>
+          <div>
+            <label
+              htmlFor="available_date"
+              className="mb-2 block font-semibold text-slate-700"
+            >
+              Available Date
+            </label>
 
-                        <div className="mt-6 grid gap-4 rounded-2xl bg-slate-50 p-5 sm:grid-cols-2 lg:grid-cols-4">
-                          <Detail label="Rent" value={formatMoney(rent)} />
-                          <Detail label="Location" value={location} />
-                          <Detail
-                            label="Posted"
-                            value={formatDate(rental.created_at)}
-                          />
-                          <Detail
-                            label="Owner Match"
-                            value={
-                              rental.user_id
-                                ? "User ID connected"
-                                : "Email only"
-                            }
-                          />
-                        </div>
+            <input
+              id="available_date"
+              type="date"
+              name="available_date"
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </div>
 
-                        {needsPayment ? (
-                          <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-5">
-                            <p className="font-black text-amber-950">
-                              Payment required
-                            </p>
+          <Field label="Phone number" htmlFor="phone" required>
+            <input
+              id="phone"
+              type="tel"
+              name="phone"
+              placeholder="Phone Number"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-                            <p className="mt-1 text-sm leading-6 text-amber-900">
-                              This rental is saved but not published. The
-                              listing fee is $10.99 for 90 days. After
-                              payment, our team reviews it before it goes
-                              live.
-                            </p>
-                          </div>
-                        ) : null}
-                      </div>
+          <Field label="WhatsApp" htmlFor="whatsapp">
+            <input
+              id="whatsapp"
+              type="tel"
+              name="whatsapp"
+              placeholder="WhatsApp"
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-                      <div className="flex w-full flex-col gap-3 lg:w-52">
-                        {needsPayment ? (
-                          <Link
-                            href={`/pricing?rentalId=${rental.id}`}
-                            className="rounded-xl bg-yellow-400 px-5 py-3 text-center font-black text-black hover:bg-yellow-300"
-                          >
-                            Pay $10.99 to Publish
-                          </Link>
-                        ) : null}
+          <Field label="Email address" htmlFor="email">
+            <input
+              id="email"
+              type="email"
+              name="email"
+              placeholder="Email Address"
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
 
-                        <Link
-                          href={`/housing/${rental.id}`}
-                          className="rounded-xl bg-[#087531] px-5 py-3 text-center font-black text-white hover:bg-[#064d2b]"
-                        >
-                          View Rental
-                        </Link>
+          <div>
+            <h2 className="mb-3 text-lg font-semibold text-[#064d2b]">
+              Amenities
+            </h2>
 
-                        <Link
-                          href={editHref}
-                          className="rounded-xl border border-[#087531] px-5 py-3 text-center font-black text-[#087531] hover:bg-green-50"
-                        >
-                          Edit Rental
-                        </Link>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                ["parking", "Parking"],
+                ["utilities-included", "Utilities Included"],
+                ["wifi-included", "Wi-Fi Included"],
+                ["laundry", "Laundry"],
+                ["air-conditioning", "Air Conditioning"],
+                ["pets-allowed", "Pets Allowed"],
+              ].map(([value, label]) => (
+                <label
+                  key={value}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="checkbox"
+                    name="amenities"
+                    value={value}
+                  />
 
-                        <button
-                          type="button"
-                          disabled={deletingId === rental.id}
-                          onClick={() => void deleteRental(rental)}
-                          className="rounded-xl border border-red-300 px-5 py-3 font-black text-red-700 hover:bg-red-50 disabled:opacity-60"
-                        >
-                          {deletingId === rental.id
-                            ? "Deleting..."
-                            : "Delete Rental"}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+                  {label}
+                </label>
+              ))}
             </div>
-          )}
-        </section>
+          </div>
+
+          <Field label="Description" htmlFor="description">
+            <textarea
+              id="description"
+              name="description"
+              placeholder="Describe the place, rules, and anything renters should know."
+              rows={5}
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+          </Field>
+
+          <div>
+            <label
+              htmlFor="photos"
+              className="mb-2 block font-semibold text-slate-700"
+            >
+              Property Photos
+            </label>
+
+            <input
+              id="photos"
+              type="file"
+              name="photos"
+              multiple
+              accept="image/*"
+              className="w-full rounded-lg border border-slate-300 px-4 py-3"
+            />
+
+            <p className="mt-2 text-sm text-slate-500">
+              Optional. Upload up to 5 photos, maximum 5 MB each. If
+              you do not upload a photo, the default image will be
+              used.
+            </p>
+          </div>
+
+          {submitStatus ? (
+            <p className="rounded-lg bg-blue-50 p-3 text-center font-semibold text-blue-800">
+              {submitStatus}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="rounded-lg bg-[#087531] px-6 py-3 font-semibold text-white hover:bg-[#064d2b] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting
+              ? "Submitting Rental..."
+              : "Submit Rental"}
+          </button>
+        </form>
       </div>
     </main>
   );
 }
 
-function Summary({
-  title,
-  value,
-}: {
-  title: string;
-  value: number;
-}) {
-  return (
-    <div className="rounded-3xl border bg-white p-6 shadow-sm">
-      <p className="font-bold text-slate-600">{title}</p>
-      <p className="mt-3 text-4xl font-black text-[#064d2b]">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-function Badge({ value }: { value: string }) {
-  const normalized = value.toLowerCase();
-
-  const classes =
-    normalized.includes("approved") || normalized.includes("paid")
-      ? "bg-green-100 text-green-800"
-      : normalized.includes("pending") ||
-          normalized.includes("unpaid")
-        ? "bg-yellow-100 text-yellow-800"
-        : normalized.includes("rejected")
-          ? "bg-red-100 text-red-800"
-          : "bg-slate-100 text-slate-700";
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-black uppercase ${classes}`}
-    >
-      {value}
-    </span>
-  );
-}
-
-function Detail({
+function Field({
   label,
-  value,
+  htmlFor,
+  required = false,
+  children,
 }: {
   label: string;
-  value: string;
+  htmlFor: string;
+  required?: boolean;
+  children: React.ReactNode;
 }) {
   return (
     <div>
-      <p className="text-xs font-black uppercase tracking-wider text-slate-500">
-        {label}
-      </p>
-      <p className="mt-1 break-words font-semibold text-slate-800">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-function EmptyState({
-  title,
-  description,
-  href,
-  buttonText,
-}: {
-  title: string;
-  description: string;
-  href: string;
-  buttonText: string;
-}) {
-  return (
-    <div className="rounded-3xl border bg-white p-12 text-center shadow-sm">
-      <h2 className="text-2xl font-black text-slate-800">{title}</h2>
-      <p className="mt-3 text-slate-600">{description}</p>
-      <Link
-        href={href}
-        className="mt-6 inline-flex rounded-xl bg-[#087531] px-6 py-3 font-black text-white"
+      <label
+        htmlFor={htmlFor}
+        className="mb-2 block font-semibold text-slate-700"
       >
-        {buttonText}
-      </Link>
+        {label}
+        {required ? (
+          <span className="ml-1 text-red-600">*</span>
+        ) : null}
+      </label>
+
+      {children}
     </div>
   );
 }
