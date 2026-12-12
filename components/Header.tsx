@@ -100,7 +100,7 @@ export default function Header() {
         </div>
       </div>
 
-      <header className="z-50 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur lg:sticky lg:top-0">
+      <header className="z-50 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur xl:sticky xl:top-0">
         <div className="mx-auto flex h-[82px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link
             href="/"
@@ -117,7 +117,7 @@ export default function Header() {
             />
           </Link>
 
-          <nav className="hidden items-center gap-5 text-sm font-semibold lg:flex xl:gap-6 xl:text-base">
+          <nav className="hidden items-center gap-4 text-sm font-semibold xl:flex 2xl:gap-6 2xl:text-base">
             <Link href="/housing" className="whitespace-nowrap transition hover:text-[#087531]">
               🏠 Rentals
             </Link>
@@ -172,7 +172,7 @@ export default function Header() {
           ) : (
             <Link
               href="/login"
-              className="hidden rounded-lg border border-[#087531] px-4 py-2 text-sm font-bold text-[#087531] transition hover:bg-green-50 xl:inline-flex shrink-0 whitespace-nowrap"
+              className="hidden shrink-0 whitespace-nowrap rounded-lg border border-[#087531] px-4 py-2 text-sm font-bold text-[#087531] transition hover:bg-green-50 xl:inline-flex"
             >
               👤 Sign In
             </Link>
@@ -183,13 +183,13 @@ export default function Header() {
             onClick={() => setMobileMenuOpen((open) => !open)}
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-2xl text-slate-800 shadow-sm transition hover:bg-slate-50 lg:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-2xl text-slate-800 shadow-sm transition hover:bg-slate-50 xl:hidden"
           >
             {mobileMenuOpen ? "✕" : "☰"}
           </button>
         </div>
 
-        <div className="border-t border-slate-200 bg-white px-2 py-2 lg:hidden">
+        <div className="border-t border-slate-200 bg-white px-2 py-2 xl:hidden">
           <div className="grid grid-cols-5 gap-1 text-center text-[10px] font-bold sm:gap-2 sm:text-sm">
             <Link
               href="/housing"
@@ -239,7 +239,7 @@ export default function Header() {
         </div>
 
         {mobileMenuOpen ? (
-          <div className="border-t border-slate-200 bg-white px-4 py-4 shadow-lg lg:hidden">
+          <div className="border-t border-slate-200 bg-white px-4 py-4 shadow-lg xl:hidden">
             <div className="mx-auto grid max-w-7xl gap-2">
               <Link
                 href="/businesses"
