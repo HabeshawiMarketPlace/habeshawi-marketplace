@@ -7,6 +7,7 @@ import BusinessFilters, { type BusinessFilterValues } from "./BusinessFilters";
 
 type BusinessListProps = {
   businesses: Business[];
+  initialSearch?: string;
 };
 
 const emptyFilters: BusinessFilterValues = {
@@ -15,8 +16,14 @@ const emptyFilters: BusinessFilterValues = {
   city: "",
 };
 
-export default function BusinessList({ businesses }: BusinessListProps) {
-  const [filters, setFilters] = useState<BusinessFilterValues>(emptyFilters);
+export default function BusinessList({
+  businesses,
+  initialSearch = "",
+}: BusinessListProps) {
+  const [filters, setFilters] = useState<BusinessFilterValues>({
+    ...emptyFilters,
+    search: initialSearch,
+  });
 
   const categories = useMemo(
     () =>
@@ -30,7 +37,9 @@ export default function BusinessList({ businesses }: BusinessListProps) {
   );
 
   const filteredBusinesses = useMemo(() => {
-    const search = filters.search.trim().toLowerCase();
+    const typed = filters.search.trim().toLowerCase();
+    // "restaurants" should also match the category "Restaurant"
+    const search = typed.length > 3 ? typed.replace(/s$/, "") : typed;
 
     return businesses.filter((business) => {
       const matchesSearch =

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import BusinessList from "@/components/businesses/BusinessList";
 import { getBusinesses } from "@/lib/businesses/queries";
@@ -5,7 +6,25 @@ import { getBusinesses } from "@/lib/businesses/queries";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export default async function BusinessesPage() {
+export const metadata: Metadata = {
+  title: "Ethiopian & Eritrean Business Directory - DC, Maryland & Virginia",
+  description:
+    "Find Ethiopian and Eritrean restaurants, stores, professional services and trusted local businesses across DC, Maryland and Virginia.",
+  alternates: { canonical: "/businesses" },
+};
+
+type BusinessesPageProps = {
+  searchParams: Promise<{
+    search?: string;
+  }>;
+};
+
+export default async function BusinessesPage({
+  searchParams,
+}: BusinessesPageProps) {
+  const params = await searchParams;
+  const initialSearch = params.search?.trim().slice(0, 60) ?? "";
+
   const businesses = await getBusinesses();
 
   return (
@@ -30,7 +49,7 @@ export default async function BusinessesPage() {
               href="/businesses/post"
               className="inline-flex shrink-0 items-center justify-center rounded-xl bg-yellow-400 px-6 py-4 text-lg font-black text-black transition hover:bg-yellow-300"
             >
-              Add Your Business — Free
+              Add Your Business
             </Link>
           </div>
         </section>
@@ -52,7 +71,11 @@ export default async function BusinessesPage() {
           ))}
         </section>
 
-        <BusinessList businesses={businesses} />
+        <BusinessList
+          key={initialSearch}
+          businesses={businesses}
+          initialSearch={initialSearch}
+        />
       </div>
     </main>
   );

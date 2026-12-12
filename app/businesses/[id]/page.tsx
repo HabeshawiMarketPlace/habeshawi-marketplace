@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import BusinessCard from "@/components/businesses/BusinessCard";
@@ -6,21 +8,78 @@ import {
   getBusinessById,
   getSimilarBusinesses,
 } from "@/lib/businesses/queries";
-import { sampleBusinesses } from "@/lib/businesses/sample-data";
 
 type BusinessDetailsPageProps = {
   params: Promise<{ id: string }>;
 };
 
-export function generateStaticParams() {
-  return sampleBusinesses.map((business) => ({ id: business.id }));
+// Always read fresh data, so a rejected or edited business and the
+// "open now" badge are never out of date.
+export const dynamic = "force-dynamic";
+
+const loadBusiness = cache(getBusinessById);
+
+export async function generateMetadata({
+  params,
+}: BusinessDetailsPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const business = await loadBusiness(id);
+
+  if (!business) {
+    return {
+      title: "Business not found",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const place = [business.city, business.state].filter(Boolean).join(", ");
+  const title = `${business.name} - ${business.category}${place ? ` in ${place}` : ""}`;
+  const description = (
+    business.description?.trim() ||
+    `${business.name}, ${business.category}${place ? ` in ${place}` : ""}.`
+  ).slice(0, 160);
+  const image = business.logoImageUrl || business.imageUrl;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/businesses/${id}` },
+    openGraph: {
+      type: "website",
+      title,
+      description,
+      url: `/businesses/${id}`,
+      images: image ? [{ url: image }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: image ? [image] : undefined,
+    },
+  };
+}
+
+// Only allow real web addresses, and add https:// when it was left off.
+function safeWebsiteUrl(value?: string): string | null {
+  const text = value?.trim();
+  if (!text) return null;
+
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export default async function BusinessDetailsPage({
   params,
 }: BusinessDetailsPageProps) {
   const { id } = await params;
-  const business = await getBusinessById(id);
+  const business = await loadBusiness(id);
 
   if (!business) {
     notFound();
@@ -28,8 +87,13 @@ export default async function BusinessDetailsPage({
 
   const similarBusinesses = await getSimilarBusinesses(business);
   const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    business.address,
+    business.address ||
+      [business.name, business.city, business.state].filter(Boolean).join(" "),
   )}`;
+  const websiteUrl = safeWebsiteUrl(business.website);
+  const phoneLink = business.phone
+    ? `tel:${business.phone.replace(/[^\d+]/g, "")}`
+    : null;
 
   return (
     <main className="min-h-screen bg-[#f7f8f5] px-6 py-10">
@@ -47,6 +111,7 @@ export default async function BusinessDetailsPage({
   <Image
     src={
       business.logoImageUrl ||
+      business.imageUrl ||
       "/business/default-logo.jpg"
     }
     alt={`${business.name} logo`}
@@ -68,15 +133,17 @@ export default async function BusinessDetailsPage({
                     Featured
                   </span>
                 ) : null}
-                <span
-                  className={`rounded-full px-3 py-1 text-sm font-black ${
-                    business.openNow
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {business.openNow ? "Open now" : "Currently closed"}
-                </span>
+                {business.openNow !== undefined ? (
+                  <span
+                    className={`rounded-full px-3 py-1 text-sm font-black ${
+                      business.openNow
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {business.openNow ? "Open now" : "Currently closed"}
+                  </span>
+                ) : null}
               </div>
 
               <h1 className="mt-5 text-4xl font-black text-slate-950 md:text-5xl">
@@ -154,9 +221,9 @@ export default async function BusinessDetailsPage({
                 </dl>
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                  {business.phone ? (
+                  {phoneLink ? (
                     <a
-                      href={`tel:${business.phone}`}
+                      href={phoneLink}
                       className="rounded-xl bg-[#064d2b] px-4 py-3 text-center font-black text-white transition hover:bg-[#0a6b3c]"
                     >
                       Call
@@ -170,11 +237,11 @@ export default async function BusinessDetailsPage({
                       Email
                     </a>
                   ) : null}
-                  {business.website ? (
+                  {websiteUrl ? (
                     <a
-                      href={business.website}
+                      href={websiteUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="rounded-xl border border-slate-300 px-4 py-3 text-center font-black text-slate-800 transition hover:bg-white"
                     >
                       Website

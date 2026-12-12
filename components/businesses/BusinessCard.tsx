@@ -18,7 +18,11 @@ export default function BusinessCard({
       <div className="flex h-52 items-center justify-center bg-gradient-to-br from-green-50 via-yellow-50 to-red-50 p-4">
         <div className="relative h-40 w-40 overflow-hidden rounded-3xl bg-white shadow-lg">
           <Image
-            src={business.logoImageUrl || "/business/default-logo.jpg"}
+            src={
+              business.logoImageUrl ||
+              business.imageUrl ||
+              "/business/default-logo.jpg"
+            }
             alt={`${business.name} logo`}
             fill
             sizes="160px"
