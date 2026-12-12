@@ -69,6 +69,8 @@ type Business = {
   website: string | null;
   featured: boolean;
   status: Status;
+  payment_status: string;
+  expires_at: string | null;
   created_at: string;
 };
 
@@ -177,7 +179,7 @@ export default function AdminPage() {
       supabase
         .from("businesses")
         .select(
-          "id,name,category,description,address,city,state,zip_code,phone,email,website,featured,status,created_at",
+          "id,name,category,description,address,city,state,zip_code,phone,email,website,featured,status,payment_status,expires_at,created_at",
         )
         .order("created_at", { ascending: false }),
       supabase
@@ -835,7 +837,7 @@ function ContentSection({
                 created_at: item.created_at,
                 review: { kind: "business", item } as ReviewItem,
                 featured: item.featured,
-                payment: undefined,
+                payment: item.payment_status,
               }))
             : section === "services"
               ? services.map((item) => ({
@@ -956,7 +958,17 @@ function ContentSection({
 
                   <td className="p-4">
                     {row.payment ? (
-                      <span className="font-bold capitalize">{row.payment}</span>
+                      <>
+                        <span className="font-bold capitalize">
+                          {row.payment}
+                        </span>
+
+                        {typeof row.featured === "boolean" ? (
+                          <span className="mt-1 block text-sm text-slate-500">
+                            {row.featured ? "Featured" : "Not featured"}
+                          </span>
+                        ) : null}
+                      </>
                     ) : typeof row.featured === "boolean" ? (
                       <span className="font-bold">
                         {row.featured ? "Featured" : "Not featured"}
@@ -1276,6 +1288,13 @@ function getReviewDetails(review: ReviewItem) {
         ["Email", review.item.email],
         ["Website", review.item.website],
         ["Status", review.item.status],
+        ["Payment", review.item.payment_status],
+        [
+          "Live until",
+          review.item.expires_at
+            ? formatDate(review.item.expires_at)
+            : "Not set",
+        ],
         ["Featured", review.item.featured ? "Yes" : "No"],
         ["Submitted", formatDate(review.item.created_at)],
       ],
