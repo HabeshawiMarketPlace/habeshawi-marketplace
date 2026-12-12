@@ -150,11 +150,17 @@ function mapBusiness(
   };
 }
 
+// Paid listings last 90 days. Older free listings have no expiry date.
+function notExpiredFilter() {
+  return `expires_at.is.null,expires_at.gt.${new Date().toISOString()}`;
+}
+
 export async function getBusinesses(): Promise<BusinessDetails[]> {
   const { data, error } = await supabase
     .from("businesses")
     .select("*")
     .eq("status", "approved")
+    .or(notExpiredFilter())
     .order("created_at", { ascending: false });
 
   if (error || !data) {
@@ -173,6 +179,7 @@ export async function getBusinessById(
     .select("*")
     .eq("id", id)
     .eq("status", "approved")
+    .or(notExpiredFilter())
     .single();
 
   if (error || !data) {
@@ -190,6 +197,7 @@ export async function getSimilarBusinesses(
     .from("businesses")
     .select("*")
     .eq("status", "approved")
+    .or(notExpiredFilter())
     .eq("category", business.category)
     .neq("id", business.id)
     .limit(limit);

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import BusinessImageUpload from "@/components/businesses/BusinessImageUpload";
 
@@ -61,26 +60,19 @@ const initialForm: BusinessForm = {
   logo_url: "",
 };
 
+// These match the category filters on the business directory page.
 const categories = [
   "Restaurant",
-  "Coffee Shop",
   "Grocery Store",
-  "Retail Store",
-  "Professional Services",
-  "Tax Services",
-  "Legal Services",
-  "Immigration Services",
+  "Coffee Shop",
+  "Auto Repair",
   "Real Estate",
-  "Insurance",
-  "Travel Agency",
-  "Transportation",
-  "Auto Services",
-  "Home Services",
-  "Beauty & Personal Care",
-  "Health & Wellness",
-  "Event Services",
-  "Community Organization",
-  "Religious Organization",
+  "Tax Service",
+  "Legal Service",
+  "Beauty & Barber",
+  "Healthcare",
+  "Home Service",
+  "Technology",
   "Other",
 ];
 
@@ -93,6 +85,9 @@ const states = [
   { value: "WV", label: "West Virginia" },
   { value: "Other", label: "Other" },
 ];
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function normalizeUrl(value: string) {
   const trimmedValue = value.trim();
@@ -116,18 +111,41 @@ function optionalText(value: string) {
   return trimmedValue || null;
 }
 
-export default function PostBusinessPage() {
-  const router = useRouter();
+async function startCheckout(businessId: string) {
+  const response = await fetch("/api/create-checkout-session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ listingType: "business", businessId }),
+  });
 
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok || !data?.url) {
+    throw new Error("Unable to start payment.");
+  }
+
+  window.location.href = data.url;
+}
+
+export default function PostBusinessPage() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [form, setForm] = useState<BusinessForm>(initialForm);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const [savedBusinessId, setSavedBusinessId] = useState<string | null>(null);
+  const [resumeMode, setResumeMode] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
+
+    // Coming back from Stripe without paying: ?pay=<business id>
+    const payId = new URLSearchParams(window.location.search).get("pay");
+
+    if (payId && UUID_PATTERN.test(payId)) {
+      setSavedBusinessId(payId);
+      setResumeMode(true);
+    }
 
     async function loadUser() {
       const {
@@ -183,11 +201,28 @@ export default function PostBusinessPage() {
     }));
   }
 
+  async function payForSavedBusiness() {
+    if (!savedBusinessId) {
+      return;
+    }
+
+    setErrorMessage("");
+    setSubmitting(true);
+
+    try {
+      await startCheckout(savedBusinessId);
+    } catch {
+      setErrorMessage(
+        "We could not start the payment. Please try again in a moment.",
+      );
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setErrorMessage("");
-    setSuccessMessage("");
 
     if (!user) {
       setErrorMessage("You must sign in before adding a business.");
@@ -213,60 +248,64 @@ export default function PostBusinessPage() {
 
     setSubmitting(true);
 
-    const { error } = await supabase.from("businesses").insert({
-      name: form.name.trim(),
-      category: form.category.trim(),
-      description: form.description.trim(),
-      address: form.address.trim(),
-      city: form.city.trim(),
-      state: form.state.trim(),
-      zip_code: optionalText(form.zip_code),
-      phone: optionalText(form.phone),
-      email: optionalText(form.email),
-      website: normalizeUrl(form.website),
-      facebook_url: normalizeUrl(form.facebook_url),
-      instagram_url: normalizeUrl(form.instagram_url),
-      telegram_url: normalizeUrl(form.telegram_url),
-      whatsapp: optionalText(form.whatsapp),
-      specialties,
-      monday_hours: optionalText(form.monday_hours),
-      tuesday_hours: optionalText(form.tuesday_hours),
-      wednesday_hours: optionalText(form.wednesday_hours),
-      thursday_hours: optionalText(form.thursday_hours),
-      friday_hours: optionalText(form.friday_hours),
-      saturday_hours: optionalText(form.saturday_hours),
-      sunday_hours: optionalText(form.sunday_hours),
-      image_url: normalizeUrl(form.image_url),
-      logo_url: normalizeUrl(form.logo_url),
-      featured: false,
-      status: "pending",
-      rating: null,
-      review_count: 0,
-      user_id: user.id,
-    });
+    let businessId = savedBusinessId;
 
-    if (error) {
-      console.error("Business submission error:", error);
-      setErrorMessage(error.message);
-      setSubmitting(false);
-      return;
+    // Save the business once as an unpaid draft. If the payment step fails,
+    // pressing the button again reuses the same draft.
+    if (!businessId) {
+      businessId = crypto.randomUUID();
+
+      const { error } = await supabase.from("businesses").insert({
+        id: businessId,
+        name: form.name.trim(),
+        category: form.category.trim(),
+        description: form.description.trim(),
+        address: form.address.trim(),
+        city: form.city.trim(),
+        state: form.state.trim(),
+        zip_code: optionalText(form.zip_code),
+        phone: optionalText(form.phone),
+        email: optionalText(form.email),
+        website: normalizeUrl(form.website),
+        facebook_url: normalizeUrl(form.facebook_url),
+        instagram_url: normalizeUrl(form.instagram_url),
+        telegram_url: normalizeUrl(form.telegram_url),
+        whatsapp: optionalText(form.whatsapp),
+        specialties,
+        monday_hours: optionalText(form.monday_hours),
+        tuesday_hours: optionalText(form.tuesday_hours),
+        wednesday_hours: optionalText(form.wednesday_hours),
+        thursday_hours: optionalText(form.thursday_hours),
+        friday_hours: optionalText(form.friday_hours),
+        saturday_hours: optionalText(form.saturday_hours),
+        sunday_hours: optionalText(form.sunday_hours),
+        image_url: normalizeUrl(form.image_url),
+        logo_url: normalizeUrl(form.logo_url),
+        featured: false,
+        status: "draft",
+        rating: null,
+        review_count: 0,
+        user_id: user.id,
+      });
+
+      if (error) {
+        console.error("Business submission error:", error);
+        setErrorMessage(error.message);
+        setSubmitting(false);
+        return;
+      }
+
+      setSavedBusinessId(businessId);
     }
 
-    setSuccessMessage(
-      "Your business was submitted successfully and is waiting for administrator approval.",
-    );
-
-    setForm({
-      ...initialForm,
-      email: user.email ?? "",
-    });
-
-    setSubmitting(false);
-
-    window.setTimeout(() => {
-      router.push("/businesses");
-      router.refresh();
-    }, 2200);
+    try {
+      await startCheckout(businessId);
+    } catch {
+      setErrorMessage(
+        "Your business was saved, but we could not start the payment. Please press the button again to retry.",
+      );
+      setSubmitting(false);
+    }
   }
 
   if (authLoading) {
@@ -290,11 +329,7 @@ export default function PostBusinessPage() {
       <main className="min-h-screen bg-[#f7f8f5] px-4 py-12 sm:px-6">
         <div className="mx-auto max-w-3xl">
           <section className="rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm sm:p-12">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-amber-100 text-4xl">
-              ðŸ”’
-            </div>
-
-            <p className="mt-6 text-sm font-black uppercase tracking-[0.18em] text-[#087531]">
+            <p className="text-sm font-black uppercase tracking-[0.18em] text-[#087531]">
               Account required
             </p>
 
@@ -328,6 +363,62 @@ export default function PostBusinessPage() {
     );
   }
 
+  if (resumeMode && savedBusinessId) {
+    return (
+      <main className="min-h-screen bg-[#f7f8f5] px-4 py-12 sm:px-6">
+        <div className="mx-auto max-w-3xl">
+          <section className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm sm:p-12">
+            <p className="text-sm font-black uppercase tracking-[0.18em] text-[#087531]">
+              Almost done
+            </p>
+
+            <h1 className="mt-3 text-3xl font-black text-slate-950 sm:text-4xl">
+              Finish your business listing
+            </h1>
+
+            <p className="mx-auto mt-4 max-w-xl leading-7 text-slate-600">
+              Your business information was saved, but the payment was not
+              completed. The listing fee is $19.99 for 90 days. After payment,
+              our team reviews your listing before it goes live.
+            </p>
+
+            {errorMessage ? (
+              <div
+                role="alert"
+                className="mx-auto mt-6 max-w-xl rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900"
+              >
+                {errorMessage}
+              </div>
+            ) : null}
+
+            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={payForSavedBusiness}
+                disabled={submitting}
+                className="rounded-xl bg-[#087531] px-7 py-3 font-black text-white transition hover:bg-[#064d2b] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? "Opening payment..." : "Pay $19.99 Now"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setResumeMode(false);
+                  setSavedBusinessId(null);
+                  setErrorMessage("");
+                }}
+                className="rounded-xl border border-slate-300 px-7 py-3 font-black text-slate-700 transition hover:bg-slate-50"
+              >
+                Add a Different Business
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#f7f8f5] px-4 py-10 sm:px-6 sm:py-14">
       <div className="mx-auto max-w-5xl">
@@ -335,7 +426,7 @@ export default function PostBusinessPage() {
           href="/post-ad"
           className="inline-flex items-center gap-2 font-bold text-[#064d2b] hover:underline"
         >
-          â† Back to Post an Ad
+          &larr; Back to Post an Ad
         </Link>
 
         <section className="mt-6 overflow-hidden rounded-3xl bg-[#064d2b] px-6 py-10 text-white shadow-lg sm:px-10">
@@ -354,8 +445,10 @@ export default function PostBusinessPage() {
           </p>
 
           <div className="mt-6 rounded-2xl border border-white/20 bg-white/10 p-4 text-sm leading-6 text-green-50">
-            Your submission will be marked as pending. It will appear in the
-            public directory after administrator approval.
+            <strong className="text-white">Listing fee: $19.99 for 90 days.</strong>{" "}
+            After you submit this form you will pay securely with Stripe. Your
+            business appears in the public directory after payment and
+            administrator approval.
           </div>
         </section>
 
@@ -370,16 +463,6 @@ export default function PostBusinessPage() {
             >
               <p className="font-black">Unable to submit business</p>
               <p className="mt-1">{errorMessage}</p>
-            </div>
-          ) : null}
-
-          {successMessage ? (
-            <div
-              role="status"
-              className="rounded-2xl border border-green-200 bg-green-50 p-5 text-green-900"
-            >
-              <p className="font-black">Business submitted</p>
-              <p className="mt-1">{successMessage}</p>
             </div>
           ) : null}
 
@@ -401,7 +484,7 @@ export default function PostBusinessPage() {
                   }
                   required
                   maxLength={150}
-                  placeholder="Example: Gedam Sefer Ethiopian Cuisine CafÃ©"
+                  placeholder="Example: Gedam Sefer Ethiopian Cuisine Cafe"
                   className={inputClasses}
                 />
               </FormField>
@@ -650,7 +733,7 @@ export default function PostBusinessPage() {
 
           <FormSection
             title="Business Hours"
-            description="Examples: 9:00 AM â€“ 8:00 PM, Open 24 Hours, or Closed."
+            description="Examples: 9:00 AM - 8:00 PM, Open 24 Hours, or Closed."
           >
             <div className="grid gap-5 md:grid-cols-2">
               <HoursField
@@ -712,27 +795,26 @@ export default function PostBusinessPage() {
           </FormSection>
 
           <FormSection
-  title="Business Images"
-  description="Upload your business logo and cover photo."
->
-  <div className="grid gap-8 md:grid-cols-2">
+            title="Business Images"
+            description="Upload your business logo and cover photo."
+          >
+            <div className="grid gap-8 md:grid-cols-2">
+              <BusinessImageUpload
+                label="Business Logo"
+                imageType="logo"
+                value={form.logo_url}
+                onChange={(url) => updateField("logo_url", url)}
+              />
 
-    <BusinessImageUpload
-      label="Business Logo"
-      imageType="logo"
-      value={form.logo_url}
-      onChange={(url) => updateField("logo_url", url)}
-    />
+              <BusinessImageUpload
+                label="Business Cover Photo"
+                imageType="cover"
+                value={form.image_url}
+                onChange={(url) => updateField("image_url", url)}
+              />
+            </div>
+          </FormSection>
 
-    <BusinessImageUpload
-      label="Business Cover Photo"
-      imageType="cover"
-      value={form.image_url}
-      onChange={(url) => updateField("image_url", url)}
-    />
-
-  </div>
-</FormSection>
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
               <h2 className="font-black text-amber-950">
@@ -760,8 +842,8 @@ export default function PostBusinessPage() {
                 className="rounded-xl bg-[#087531] px-8 py-3 font-black text-white transition hover:bg-[#064d2b] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting
-                  ? "Submitting Business..."
-                  : "Submit Business for Approval"}
+                  ? "Please wait..."
+                  : "Continue to Payment ($19.99)"}
               </button>
             </div>
           </section>
@@ -845,7 +927,7 @@ function HoursField({
         type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="9:00 AM â€“ 8:00 PM"
+        placeholder="9:00 AM - 8:00 PM"
         className={inputClasses}
       />
     </FormField>

@@ -20,6 +20,18 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ??
   "https://habeshawi-marketplace.vercel.app";
 
+const FROM_EMAIL =
+  process.env.RESEND_FROM_EMAIL ??
+  "Habeshawi Marketplace <onboarding@resend.dev>";
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 export async function POST(req: NextRequest) {
   const body = await req.text();
 
@@ -74,8 +86,17 @@ export async function POST(req: NextRequest) {
 
   const rentalId = session.metadata?.rentalId;
 
+  const businessId = session.metadata?.businessId;
+
   const listingType =
     session.metadata?.listingType;
+
+  /*
+   * Business listing payments.
+   */
+  if (listingType === "business" && businessId) {
+    return handleBusinessPayment(session, businessId);
+  }
 
   if (!rentalId || listingType !== "housing") {
     return NextResponse.json({
@@ -164,8 +185,7 @@ export async function POST(req: NextRequest) {
 
     const { error: adminEmailError } =
       await resend.emails.send({
-        from:
-          "Habeshawi Marketplace <onboarding@resend.dev>",
+        from: FROM_EMAIL,
         to: ADMIN_EMAIL,
         subject:
           "New Paid Rental Waiting for Approval",
@@ -208,8 +228,7 @@ export async function POST(req: NextRequest) {
 
       const { error: customerEmailError } =
         await resend.emails.send({
-          from:
-            "Habeshawi Marketplace <onboarding@resend.dev>",
+          from: FROM_EMAIL,
           to: customerEmail,
           subject:
             "Payment Receipt - Habeshawi Marketplace",
@@ -242,6 +261,123 @@ export async function POST(req: NextRequest) {
     received: true,
     eventType: event.type,
   });
+}
+
+async function handleBusinessPayment(
+  session: Stripe.Checkout.Session,
+  businessId: string
+) {
+  // Only continue when the money has really been received.
+  if (session.payment_status !== "paid") {
+    return NextResponse.json({
+      received: true,
+      note: "Payment not completed yet.",
+    });
+  }
+
+  const expiresAt = new Date(
+    Date.now() + 90 * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  // The "neq" check means a repeated webhook call from Stripe
+  // will not extend the listing a second time.
+  const { data: business, error: updateError } =
+    await supabaseAdmin
+      .from("businesses")
+      .update({
+        payment_status: "paid",
+        status: "pending",
+        expires_at: expiresAt,
+      })
+      .eq("id", businessId)
+      .neq("payment_status", "paid")
+      .select("id, name, email, city, category")
+      .maybeSingle();
+
+  if (updateError) {
+    console.error(updateError);
+
+    return NextResponse.json(
+      {
+        error: updateError.message,
+      },
+      {
+        status: 500,
+      }
+    );
+  }
+
+  if (!business) {
+    console.log(
+      "Business payment ignored (already processed or not found):",
+      businessId
+    );
+
+    return NextResponse.json({ received: true });
+  }
+
+  const amountPaid = formatMoney(
+    session.amount_total ?? 0,
+    session.currency ?? "usd"
+  );
+
+  const customerEmail =
+    session.customer_details?.email ??
+    business.email ??
+    null;
+
+  const businessName = escapeHtml(String(business.name ?? "Business"));
+  const reviewUrl = `${SITE_URL}/admin`;
+
+  try {
+    const { error: adminEmailError } =
+      await resend.emails.send({
+        from: FROM_EMAIL,
+        to: ADMIN_EMAIL,
+        subject: "New Paid Business Waiting for Approval",
+        html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111">
+          <h2>New paid business listing</h2>
+          <p><strong>${businessName}</strong><br/>
+          ${escapeHtml(String(business.category ?? ""))} - ${escapeHtml(String(business.city ?? ""))}</p>
+          <p>Amount paid: ${escapeHtml(amountPaid)}<br/>
+          Customer: ${escapeHtml(String(customerEmail ?? "not available"))}</p>
+          <p><a href="${reviewUrl}">Open the admin dashboard to review it</a></p>
+        </div>`,
+      });
+
+    if (adminEmailError) {
+      console.error("Admin business email error:", adminEmailError);
+    }
+  } catch (emailError) {
+    console.error("Unable to send business admin email:", emailError);
+  }
+
+  if (customerEmail) {
+    try {
+      const { error: customerEmailError } =
+        await resend.emails.send({
+          from: FROM_EMAIL,
+          to: customerEmail,
+          subject: "Payment Receipt - Habeshawi Marketplace",
+          html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111">
+            <h2>Thank you for your payment</h2>
+            <p>We received ${escapeHtml(amountPaid)} for your business listing:
+            <strong>${businessName}</strong>.</p>
+            <p>Our team will review it shortly. After it is approved, it will
+            appear in the business directory for 90 days.</p>
+            <p><a href="${SITE_URL}/businesses">Visit the business directory</a></p>
+          </div>`,
+        });
+
+      if (customerEmailError) {
+        console.error("Business receipt email error:", customerEmailError);
+      }
+    } catch (emailError) {
+      console.error("Unable to send business receipt:", emailError);
+    }
+  }
+
+  return NextResponse.json({ received: true });
 }
 
 function formatMoney(
