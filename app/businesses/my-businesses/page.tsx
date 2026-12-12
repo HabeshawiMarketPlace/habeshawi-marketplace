@@ -6,8 +6,6 @@ import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
-type BusinessStatus = "pending" | "approved" | "rejected";
-
 type Business = {
   id: string;
   name: string;
@@ -22,9 +20,18 @@ type Business = {
   image_url: string | null;
   logo_url: string | null;
   featured: boolean | null;
-  status: BusinessStatus | null;
+  status: string | null;
+  payment_status: string | null;
+  expires_at: string | null;
   created_at: string | null;
 };
+
+type DisplayState =
+  | "needs_payment"
+  | "pending"
+  | "approved"
+  | "expired"
+  | "rejected";
 
 function formatDate(value: string | null) {
   if (!value) {
@@ -44,40 +51,79 @@ function formatDate(value: string | null) {
   }).format(date);
 }
 
-function getStatusLabel(status: BusinessStatus | null) {
-  if (status === "approved") {
-    return "Approved";
+function getDisplayState(business: Business): DisplayState {
+  if (business.status === "rejected") {
+    return "rejected";
   }
 
-  if (status === "rejected") {
-    return "Rejected";
+  const isPaid =
+    business.payment_status === "paid" || business.payment_status === "free";
+
+  if (!isPaid) {
+    return "needs_payment";
   }
 
-  return "Pending Approval";
+  if (business.status === "approved") {
+    if (
+      business.expires_at &&
+      new Date(business.expires_at).getTime() < Date.now()
+    ) {
+      return "expired";
+    }
+
+    return "approved";
+  }
+
+  return "pending";
 }
 
-function getStatusClasses(status: BusinessStatus | null) {
-  if (status === "approved") {
-    return "border-green-200 bg-green-100 text-green-800";
+function getStatusLabel(state: DisplayState) {
+  switch (state) {
+    case "needs_payment":
+      return "Payment Required";
+    case "approved":
+      return "Approved";
+    case "expired":
+      return "Expired";
+    case "rejected":
+      return "Rejected";
+    default:
+      return "Pending Approval";
   }
-
-  if (status === "rejected") {
-    return "border-red-200 bg-red-100 text-red-800";
-  }
-
-  return "border-yellow-200 bg-yellow-100 text-yellow-900";
 }
 
-function getStatusMessage(status: BusinessStatus | null) {
-  if (status === "approved") {
-    return "Your business is visible in the public business directory.";
+function getStatusClasses(state: DisplayState) {
+  switch (state) {
+    case "needs_payment":
+      return "border-amber-300 bg-amber-100 text-amber-900";
+    case "approved":
+      return "border-green-200 bg-green-100 text-green-800";
+    case "expired":
+      return "border-slate-300 bg-slate-100 text-slate-700";
+    case "rejected":
+      return "border-red-200 bg-red-100 text-red-800";
+    default:
+      return "border-yellow-200 bg-yellow-100 text-yellow-900";
   }
+}
 
-  if (status === "rejected") {
-    return "This business was not approved. Review the information and make any necessary changes.";
+function getStatusMessage(state: DisplayState, business: Business) {
+  switch (state) {
+    case "needs_payment":
+      return "Your business is saved but not paid for yet. The listing fee is $19.99 for 90 days. After payment, our team reviews your listing before it goes live.";
+    case "approved":
+      return business.expires_at
+        ? `Your business is visible in the public directory until ${formatDate(
+            business.expires_at,
+          )}.`
+        : "Your business is visible in the public business directory.";
+    case "expired":
+      return "This listing has expired and is no longer shown in the public directory.";
+    case "rejected":
+      return "This business was not approved. Review the information and make any necessary changes.";
+    default:
+      return "Payment received. Your business is waiting for administrator approval.";
   }
-
-  return "Your business is waiting for administrator approval.";
 }
 
 function getBusinessImage(business: Business) {
@@ -103,6 +149,7 @@ export default function MyBusinessesPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [payingId, setPayingId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -154,6 +201,8 @@ export default function MyBusinessesPage() {
             logo_url,
             featured,
             status,
+            payment_status,
+            expires_at,
             created_at
           `,
         )
@@ -194,9 +243,44 @@ export default function MyBusinessesPage() {
     };
   }, []);
 
+  async function handlePay(business: Business) {
+    setPayingId(business.id);
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch("/api/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          listingType: "business",
+          businessId: business.id,
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok || !data?.url) {
+        throw new Error("Unable to start payment.");
+      }
+
+      window.location.href = data.url;
+    } catch {
+      setErrorMessage(
+        "We could not start the payment. Please try again in a moment.",
+      );
+      setPayingId(null);
+    }
+  }
+
   async function handleDelete(business: Business) {
+    const wasPaid =
+      business.payment_status === "paid" && getDisplayState(business) !== "expired";
+
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${business.name}"?`,
+      wasPaid
+        ? `"${business.name}" has been paid for. Deleting it removes the listing and any days left on it. Delete it permanently?`
+        : `Are you sure you want to permanently delete "${business.name}"?`,
     );
 
     if (!confirmed) {
@@ -256,11 +340,7 @@ export default function MyBusinessesPage() {
       <main className="min-h-screen bg-[#f7f8f5] px-4 py-12 sm:px-6">
         <div className="mx-auto max-w-3xl">
           <section className="rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm sm:p-12">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-amber-100 text-4xl">
-              ðŸ”’
-            </div>
-
-            <p className="mt-6 text-sm font-black uppercase tracking-[0.18em] text-[#087531]">
+            <p className="text-sm font-black uppercase tracking-[0.18em] text-[#087531]">
               Account required
             </p>
 
@@ -294,6 +374,8 @@ export default function MyBusinessesPage() {
     );
   }
 
+  const states = businesses.map(getDisplayState);
+
   return (
     <main className="min-h-screen bg-[#f7f8f5] px-4 py-10 sm:px-6 sm:py-14">
       <div className="mx-auto max-w-7xl">
@@ -309,8 +391,8 @@ export default function MyBusinessesPage() {
               </h1>
 
               <p className="mt-4 max-w-2xl text-lg leading-8 text-green-50">
-                View your submitted businesses, check their approval status,
-                edit information, or remove a listing.
+                View your businesses, pay for a listing, check its approval
+                status, edit information, or remove a listing.
               </p>
             </div>
 
@@ -343,39 +425,28 @@ export default function MyBusinessesPage() {
           </section>
         ) : null}
 
-        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+        <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <DashboardCard label="All Businesses" value={businesses.length} />
+
           <DashboardCard
-            label="All Businesses"
-            value={businesses.length}
+            label="Needs Payment"
+            value={states.filter((state) => state === "needs_payment").length}
           />
 
           <DashboardCard
             label="Pending"
-            value={
-              businesses.filter(
-                (business) =>
-                  !business.status || business.status === "pending",
-              ).length
-            }
+            value={states.filter((state) => state === "pending").length}
           />
 
           <DashboardCard
             label="Approved"
-            value={
-              businesses.filter(
-                (business) => business.status === "approved",
-              ).length
-            }
+            value={states.filter((state) => state === "approved").length}
           />
         </section>
 
         {businesses.length === 0 ? (
           <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm sm:p-14">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-50 text-4xl">
-              ðŸ¢
-            </div>
-
-            <h2 className="mt-6 text-3xl font-black text-slate-950">
+            <h2 className="text-3xl font-black text-slate-950">
               You have not added a business yet
             </h2>
 
@@ -393,125 +464,148 @@ export default function MyBusinessesPage() {
           </section>
         ) : (
           <section className="mt-8 grid gap-6 lg:grid-cols-2">
-            {businesses.map((business) => (
-              <article
-                key={business.id}
-                className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"
-              >
-                <div className="grid min-h-56 sm:grid-cols-[180px_1fr]">
-                  <div className="relative min-h-52 bg-gradient-to-br from-green-100 via-yellow-50 to-red-100">
-                    <Image
-                      src={getBusinessImage(business)}
-                      alt={`${business.name} logo`}
-                      fill
-                      sizes="(max-width: 640px) 100vw, 180px"
-                      className="object-contain p-5"
-                    />
+            {businesses.map((business) => {
+              const state = getDisplayState(business);
+
+              return (
+                <article
+                  key={business.id}
+                  className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"
+                >
+                  <div className="grid min-h-56 sm:grid-cols-[180px_1fr]">
+                    <div className="relative min-h-52 bg-gradient-to-br from-green-100 via-yellow-50 to-red-100">
+                      <Image
+                        src={getBusinessImage(business)}
+                        alt={`${business.name} logo`}
+                        fill
+                        sizes="(max-width: 640px) 100vw, 180px"
+                        className="object-contain p-5"
+                      />
+                    </div>
+
+                    <div className="p-6">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wide ${getStatusClasses(
+                            state,
+                          )}`}
+                        >
+                          {getStatusLabel(state)}
+                        </span>
+
+                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700">
+                          {business.category}
+                        </span>
+
+                        {business.featured ? (
+                          <span className="rounded-full bg-yellow-300 px-3 py-1 text-xs font-black text-black">
+                            Featured
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <h2 className="mt-4 text-2xl font-black text-slate-950">
+                        {business.name}
+                      </h2>
+
+                      <p className="mt-2 text-sm font-semibold text-slate-500">
+                        Submitted {formatDate(business.created_at)}
+                      </p>
+
+                      <p className="mt-4 line-clamp-3 leading-7 text-slate-600">
+                        {business.description}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="p-6">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wide ${getStatusClasses(
-                          business.status,
-                        )}`}
-                      >
-                        {getStatusLabel(business.status)}
-                      </span>
+                  <div className="border-t border-slate-200 p-6">
+                    <div
+                      className={`rounded-2xl p-4 ${
+                        state === "needs_payment"
+                          ? "border border-amber-200 bg-amber-50"
+                          : "bg-slate-50"
+                      }`}
+                    >
+                      <p className="font-black text-slate-800">
+                        {getStatusLabel(state)}
+                      </p>
 
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700">
-                        {business.category}
-                      </span>
+                      <p className="mt-1 text-sm leading-6 text-slate-600">
+                        {getStatusMessage(state, business)}
+                      </p>
+                    </div>
 
-                      {business.featured ? (
-                        <span className="rounded-full bg-yellow-300 px-3 py-1 text-xs font-black text-black">
-                          Featured
-                        </span>
+                    <div className="mt-5 grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
+                      <p>
+                        <span className="font-black">Location:</span>{" "}
+                        {business.city}, {business.state}
+                      </p>
+
+                      <p>
+                        <span className="font-black">Address:</span>{" "}
+                        {business.address}
+                      </p>
+
+                      {business.phone ? (
+                        <p>
+                          <span className="font-black">Phone:</span>{" "}
+                          {business.phone}
+                        </p>
+                      ) : null}
+
+                      {business.email ? (
+                        <p className="break-all">
+                          <span className="font-black">Email:</span>{" "}
+                          {business.email}
+                        </p>
                       ) : null}
                     </div>
 
-                    <h2 className="mt-4 text-2xl font-black text-slate-950">
-                      {business.name}
-                    </h2>
+                    <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                      {state === "needs_payment" ? (
+                        <button
+                          type="button"
+                          onClick={() => handlePay(business)}
+                          disabled={payingId === business.id}
+                          className="rounded-xl bg-[#087531] px-5 py-3 font-black text-white transition hover:bg-[#064d2b] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {payingId === business.id
+                            ? "Opening payment..."
+                            : "Pay $19.99 Now"}
+                        </button>
+                      ) : null}
 
-                    <p className="mt-2 text-sm font-semibold text-slate-500">
-                      Submitted {formatDate(business.created_at)}
-                    </p>
-
-                    <p className="mt-4 line-clamp-3 leading-7 text-slate-600">
-                      {business.description}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-200 p-6">
-                  <div className="rounded-2xl bg-slate-50 p-4">
-                    <p className="font-black text-slate-800">
-                      {getStatusLabel(business.status)}
-                    </p>
-
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
-                      {getStatusMessage(business.status)}
-                    </p>
-                  </div>
-
-                  <div className="mt-5 grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
-                    <p>
-                      <span className="font-black">Location:</span>{" "}
-                      {business.city}, {business.state}
-                    </p>
-
-                    <p>
-                      <span className="font-black">Address:</span>{" "}
-                      {business.address}
-                    </p>
-
-                    {business.phone ? (
-                      <p>
-                        <span className="font-black">Phone:</span>{" "}
-                        {business.phone}
-                      </p>
-                    ) : null}
-
-                    {business.email ? (
-                      <p className="break-all">
-                        <span className="font-black">Email:</span>{" "}
-                        {business.email}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                    <Link
-                      href={`/businesses/edit/${business.id}`}
-                      className="rounded-xl border border-blue-300 bg-blue-50 px-5 py-3 text-center font-black text-blue-800 transition hover:bg-blue-100"
-                    >
-                      Edit Business
-                    </Link>
-
-                    {business.status === "approved" ? (
                       <Link
-                        href={`/businesses/${business.id}`}
-                        className="rounded-xl border border-[#087531] px-5 py-3 text-center font-black text-[#087531] transition hover:bg-green-50"
+                        href={`/businesses/edit/${business.id}`}
+                        className="rounded-xl border border-blue-300 bg-blue-50 px-5 py-3 text-center font-black text-blue-800 transition hover:bg-blue-100"
                       >
-                        View Public Page
+                        Edit Business
                       </Link>
-                    ) : null}
 
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(business)}
-                      disabled={deletingId === business.id}
-                      className="rounded-xl border border-red-300 bg-red-50 px-5 py-3 font-black text-red-800 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {deletingId === business.id
-                        ? "Deleting..."
-                        : "Delete"}
-                    </button>
+                      {state === "approved" ? (
+                        <Link
+                          href={`/businesses/${business.id}`}
+                          className="rounded-xl border border-[#087531] px-5 py-3 text-center font-black text-[#087531] transition hover:bg-green-50"
+                        >
+                          View Public Page
+                        </Link>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(business)}
+                        disabled={deletingId === business.id}
+                        className="rounded-xl border border-red-300 bg-red-50 px-5 py-3 font-black text-red-800 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {deletingId === business.id
+                          ? "Deleting..."
+                          : "Delete"}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </section>
         )}
       </div>
