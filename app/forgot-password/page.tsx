@@ -29,7 +29,7 @@ export default function ForgotPasswordPage() {
     }
 
     setMessage(
-      "If an account exists for that email, a password reset link is on its way. Check your inbox and use the newest link.",
+      "If an account exists for that email, a password reset link is on its way. Use the newest link if you ask more than once.",
     );
   }
 
@@ -51,8 +51,17 @@ export default function ForgotPasswordPage() {
         ) : null}
 
         {message ? (
-          <div className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-semibold text-green-800">
-            {message}
+          <div className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+            <p className="font-semibold">{message}</p>
+            <p className="mt-3">
+              Did not get it? Check your spam folder, and make sure you typed
+              the same email you signed up with. Still nothing? You may not
+              have an account yet.{" "}
+              <Link href="/signup" className="font-bold underline">
+                Create a new account
+              </Link>
+              .
+            </p>
           </div>
         ) : null}
 
