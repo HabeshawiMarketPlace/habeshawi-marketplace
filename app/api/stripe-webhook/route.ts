@@ -97,6 +97,18 @@ export async function POST(req: NextRequest) {
     session.metadata?.listingType;
 
   /*
+   * Renewals: extend a live listing without a new review.
+   */
+  if (session.metadata?.renewal === "true") {
+    return handleRenewal(
+      session,
+      listingType,
+      listingType === "business" ? businessId : rentalId,
+      paymentIntentId
+    );
+  }
+
+  /*
    * Business listing payments.
    */
   if (listingType === "business" && businessId) {
@@ -384,6 +396,176 @@ async function handleBusinessPayment(
       }
     } catch (emailError) {
       console.error("Unable to send business receipt:", emailError);
+    }
+  }
+
+  return NextResponse.json({ received: true });
+}
+
+async function handleRenewal(
+  session: Stripe.Checkout.Session,
+  listingType: string | undefined,
+  id: string | undefined,
+  paymentIntentId: string | null
+) {
+  if (session.payment_status !== "paid") {
+    return NextResponse.json({
+      received: true,
+      note: "Payment not completed yet.",
+    });
+  }
+
+  if (
+    !id ||
+    !paymentIntentId ||
+    (listingType !== "housing" && listingType !== "business")
+  ) {
+    console.error("Renewal ignored: missing details.", {
+      listingType,
+      id,
+    });
+
+    return NextResponse.json({ received: true });
+  }
+
+  const table = listingType === "housing" ? "rentals" : "businesses";
+
+  const { data: row, error: readError } = await supabaseAdmin
+    .from(table)
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (readError) {
+    console.error(readError);
+
+    return NextResponse.json(
+      { error: readError.message },
+      { status: 500 }
+    );
+  }
+
+  if (!row) {
+    console.error("Renewal ignored: listing not found.", id);
+
+    return NextResponse.json({ received: true });
+  }
+
+  // A repeated webhook call from Stripe must not extend the listing twice.
+  if (row.stripe_payment_intent === paymentIntentId) {
+    return NextResponse.json({ received: true });
+  }
+
+  // Add 90 days to the current end date, or to today if it already ended.
+  const currentEnd = row.expires_at
+    ? new Date(row.expires_at).getTime()
+    : 0;
+
+  const startFrom = Math.max(
+    Date.now(),
+    Number.isNaN(currentEnd) ? 0 : currentEnd
+  );
+
+  const newEnd = new Date(startFrom + 90 * 24 * 60 * 60 * 1000);
+
+  const changes: Record<string, unknown> = {
+    payment_status: "paid",
+    expires_at: newEnd.toISOString(),
+    stripe_payment_intent: paymentIntentId,
+  };
+
+  if (listingType === "housing") {
+    changes.reminder_count = 0;
+    changes.last_reminder_sent_at = null;
+  }
+
+  const { data: updated, error: updateError } = await supabaseAdmin
+    .from(table)
+    .update(changes)
+    .eq("id", id)
+    .or(
+      `stripe_payment_intent.is.null,stripe_payment_intent.neq.${paymentIntentId}`
+    )
+    .select("id")
+    .maybeSingle();
+
+  if (updateError) {
+    console.error(updateError);
+
+    return NextResponse.json(
+      { error: updateError.message },
+      { status: 500 }
+    );
+  }
+
+  if (!updated) {
+    return NextResponse.json({ received: true });
+  }
+
+  const listingName = escapeHtml(
+    String(row.title ?? row.name ?? "Your listing")
+  );
+
+  const amountPaid = formatMoney(
+    session.amount_total ?? 0,
+    session.currency ?? "usd"
+  );
+
+  const endText = newEnd.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "America/New_York",
+  });
+
+  const customerEmail =
+    row.email ?? session.customer_details?.email ?? null;
+
+  try {
+    const { error: adminEmailError } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: ADMIN_EMAIL,
+      subject: "Listing Renewed",
+      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111">
+        <h2>A listing was renewed</h2>
+        <p><strong>${listingName}</strong> (${
+          listingType === "housing" ? "rental" : "business"
+        })</p>
+        <p>Amount paid: ${escapeHtml(amountPaid)}<br/>
+        New end date: ${escapeHtml(endText)}<br/>
+        Customer: ${escapeHtml(String(customerEmail ?? "not available"))}</p>
+        <p>No review is needed. The listing stays live.</p>
+      </div>`,
+    });
+
+    if (adminEmailError) {
+      console.error("Renewal admin email error:", adminEmailError);
+    }
+  } catch (emailError) {
+    console.error("Unable to send renewal admin email:", emailError);
+  }
+
+  if (customerEmail) {
+    try {
+      const { error: customerEmailError } = await resend.emails.send({
+        from: FROM_EMAIL,
+        to: customerEmail,
+        subject: "Renewal Receipt - Habeshawi Marketplace",
+        html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111">
+          <h2>Thank you for renewing</h2>
+          <p>We received ${escapeHtml(amountPaid)} to renew
+          <strong>${listingName}</strong>.</p>
+          <p>Your listing now stays live until
+          <strong>${escapeHtml(endText)}</strong>.</p>
+          <p><a href="${SITE_URL}">Visit Habeshawi Marketplace</a></p>
+        </div>`,
+      });
+
+      if (customerEmailError) {
+        console.error("Renewal receipt email error:", customerEmailError);
+      }
+    } catch (emailError) {
+      console.error("Unable to send renewal receipt:", emailError);
     }
   }
 

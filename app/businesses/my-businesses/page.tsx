@@ -77,6 +77,23 @@ function getDisplayState(business: Business): DisplayState {
   return "pending";
 }
 
+const RENEW_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Renewable in the last 30 days of a live listing, or after it ended.
+function canRenewBusiness(business: Business, state: DisplayState) {
+  if (state === "expired") {
+    return true;
+  }
+
+  if (state !== "approved" || !business.expires_at) {
+    return false;
+  }
+
+  const msLeft = new Date(business.expires_at).getTime() - Date.now();
+
+  return !Number.isNaN(msLeft) && msLeft <= RENEW_WINDOW_MS;
+}
+
 function getStatusLabel(state: DisplayState) {
   switch (state) {
     case "needs_payment":
@@ -118,7 +135,7 @@ function getStatusMessage(state: DisplayState, business: Business) {
           )}.`
         : "Your business is visible in the public business directory.";
     case "expired":
-      return "This listing has expired and is no longer shown in the public directory.";
+      return "This listing has expired and is no longer shown in the public directory. Renew it for $19.99 to put it back for another 90 days.";
     case "rejected":
       return "This business was not approved. Review the information and make any necessary changes.";
     default:
@@ -268,6 +285,50 @@ export default function MyBusinessesPage() {
     } catch {
       setErrorMessage(
         "We could not start the payment. Please try again in a moment.",
+      );
+      setPayingId(null);
+    }
+  }
+
+  async function handleRenew(business: Business) {
+    setPayingId(business.id);
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        throw new Error("Please sign in again.");
+      }
+
+      const response = await fetch("/api/create-checkout-session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          listingType: "business",
+          businessId: business.id,
+          renew: true,
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok || !data?.url) {
+        throw new Error(data?.error ?? "Unable to start the renewal.");
+      }
+
+      window.location.href = data.url;
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? `We could not start the renewal. ${error.message}`
+          : "We could not start the renewal. Please try again.",
       );
       setPayingId(null);
     }
@@ -572,6 +633,19 @@ export default function MyBusinessesPage() {
                           {payingId === business.id
                             ? "Opening payment..."
                             : "Pay $19.99 Now"}
+                        </button>
+                      ) : null}
+
+                      {canRenewBusiness(business, state) ? (
+                        <button
+                          type="button"
+                          onClick={() => handleRenew(business)}
+                          disabled={payingId === business.id}
+                          className="rounded-xl bg-yellow-400 px-5 py-3 font-black text-black transition hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {payingId === business.id
+                            ? "Opening payment..."
+                            : "Renew for $19.99"}
                         </button>
                       ) : null}
 

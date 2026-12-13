@@ -21,8 +21,37 @@ type RentalRow = {
   status?: string | null;
   payment_status?: string | null;
   edit_token?: string | null;
+  expires_at?: string | null;
   created_at?: string | null;
 };
+
+const RENEW_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+// A live listing can be renewed in its last 30 days, or after it ended.
+function getRenewal(rental: RentalRow) {
+  const isPaid =
+    rental.payment_status === "paid" || rental.payment_status === "free";
+
+  if (
+    rental.status?.toLowerCase() !== "approved" ||
+    !isPaid ||
+    !rental.expires_at
+  ) {
+    return { canRenew: false, expired: false, daysLeft: 0 };
+  }
+
+  const msLeft = new Date(rental.expires_at).getTime() - Date.now();
+
+  if (Number.isNaN(msLeft)) {
+    return { canRenew: false, expired: false, daysLeft: 0 };
+  }
+
+  return {
+    canRenew: msLeft <= RENEW_WINDOW_MS,
+    expired: msLeft <= 0,
+    daysLeft: Math.max(0, Math.ceil(msLeft / (24 * 60 * 60 * 1000))),
+  };
+}
 
 function errorText(error: unknown): string {
   if (!error) return "Unknown database error.";
@@ -91,6 +120,7 @@ export default function HousingMyListingsPage() {
   const [rentals, setRentals] = useState<RentalRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [renewingId, setRenewingId] = useState<string | null>(null);
   const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -199,6 +229,47 @@ export default function HousingMyListingsPage() {
     }
   }
 
+  async function renewRental(rental: RentalRow) {
+    setRenewingId(rental.id);
+    setPageError("");
+    setNotice("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        router.replace("/login?redirect=/housing/my-listings");
+        return;
+      }
+
+      const response = await fetch("/api/create-checkout-session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          listingType: "housing",
+          rentalId: rental.id,
+          renew: true,
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok || !data?.url) {
+        throw new Error(data?.error ?? "Unable to start the renewal.");
+      }
+
+      window.location.href = data.url;
+    } catch (error) {
+      setPageError(`Could not start the renewal: ${errorText(error)}`);
+      setRenewingId(null);
+    }
+  }
+
   const approvedCount = rentals.filter(
     (rental) => rental.status?.toLowerCase() === "approved",
   ).length;
@@ -303,6 +374,8 @@ export default function HousingMyListingsPage() {
 
                 const needsPayment = isUnpaid(rental);
 
+                const renewal = getRenewal(rental);
+
                 const editHref = rental.edit_token
                   ? `/post-ad/edit/${rental.id}?token=${encodeURIComponent(
                       rental.edit_token,
@@ -346,6 +419,13 @@ export default function HousingMyListingsPage() {
                             label="Posted"
                             value={formatDate(rental.created_at)}
                           />
+                          {rental.expires_at ? (
+                            <Detail
+                              label="Live Until"
+                              value={formatDate(rental.expires_at)}
+                            />
+                          ) : null}
+
                           <Detail
                             label="Owner Match"
                             value={
@@ -355,6 +435,30 @@ export default function HousingMyListingsPage() {
                             }
                           />
                         </div>
+
+                        {renewal.canRenew ? (
+                          <div
+                            className={`mt-5 rounded-2xl border p-5 ${
+                              renewal.expired
+                                ? "border-red-300 bg-red-50"
+                                : "border-amber-300 bg-amber-50"
+                            }`}
+                          >
+                            <p className="font-black text-slate-900">
+                              {renewal.expired
+                                ? "This listing has expired"
+                                : `Ends in ${renewal.daysLeft} day${
+                                    renewal.daysLeft === 1 ? "" : "s"
+                                  }`}
+                            </p>
+
+                            <p className="mt-1 text-sm leading-6 text-slate-700">
+                              {renewal.expired
+                                ? "It is no longer shown to the public. Renew for $10.99 to put it back for another 90 days."
+                                : "Renew for $10.99 to add another 90 days. The new days are added to the end of your current time, and no new review is needed."}
+                            </p>
+                          </div>
+                        ) : null}
 
                         {needsPayment ? (
                           <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-5">
@@ -373,6 +477,19 @@ export default function HousingMyListingsPage() {
                       </div>
 
                       <div className="flex w-full flex-col gap-3 lg:w-52">
+                        {renewal.canRenew ? (
+                          <button
+                            type="button"
+                            disabled={renewingId === rental.id}
+                            onClick={() => void renewRental(rental)}
+                            className="rounded-xl bg-yellow-400 px-5 py-3 text-center font-black text-black hover:bg-yellow-300 disabled:opacity-60"
+                          >
+                            {renewingId === rental.id
+                              ? "Opening payment..."
+                              : "Renew for $10.99"}
+                          </button>
+                        ) : null}
+
                         {needsPayment ? (
                           <Link
                             href={`/pricing?rentalId=${rental.id}`}
