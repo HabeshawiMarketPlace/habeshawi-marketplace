@@ -279,6 +279,19 @@ export default function HousingMyListingsPage() {
     rental.payment_status !== "free" &&
     rental.status?.toLowerCase() !== "rejected";
 
+  // The public rental page only shows listings that are approved, paid and
+  // not expired, so only link to it when that is true. Otherwise the link
+  // would lead to a "not found" page.
+  const isPublic = (rental: RentalRow) => {
+    const approved = rental.status?.toLowerCase() === "approved";
+    const paid = rental.payment_status?.toLowerCase() === "paid";
+    const notExpired =
+      !rental.expires_at ||
+      new Date(rental.expires_at).getTime() > Date.now();
+
+    return approved && paid && notExpired;
+  };
+
   const needsPaymentCount = rentals.filter(isUnpaid).length;
 
   const pendingCount = rentals.filter(
@@ -499,12 +512,24 @@ export default function HousingMyListingsPage() {
                           </Link>
                         ) : null}
 
-                        <Link
-                          href={`/housing/${rental.id}`}
-                          className="rounded-xl bg-[#087531] px-5 py-3 text-center font-black text-white hover:bg-[#064d2b]"
-                        >
-                          View Rental
-                        </Link>
+                        {isPublic(rental) ? (
+                          <Link
+                            href={`/housing/${rental.id}`}
+                            className="rounded-xl bg-[#087531] px-5 py-3 text-center font-black text-white hover:bg-[#064d2b]"
+                          >
+                            View Rental
+                          </Link>
+                        ) : (
+                          <span
+                            title="Your rental becomes visible to the public after it is paid and approved."
+                            className="rounded-xl bg-slate-100 px-5 py-3 text-center text-sm font-bold text-slate-500"
+                          >
+                            Not public yet
+                            <span className="block text-xs font-medium">
+                              Visible after payment and approval
+                            </span>
+                          </span>
+                        )}
 
                         <Link
                           href={editHref}
